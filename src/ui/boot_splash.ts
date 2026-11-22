@@ -95,8 +95,9 @@ export async function liftBootSplashWhenReady(opts: {
   landing: boolean;
   localized?: PromiseLike<unknown>;
   fadeMs: number;
+  /** When false, only lifts the splash; main.ts still dispatches when start screens wire. */
+  announceStartScreensReady?: boolean;
 }): Promise<void> {
-  document.dispatchEvent(new Event(BOOT_SPLASH_OWNED_EVENT));
   const sheets = stylesheets();
   const required = opts.localized ? [sheets.own, opts.localized] : [sheets.own];
   const cosmetic = opts.landing
@@ -107,5 +108,11 @@ export async function liftBootSplashWhenReady(opts: {
       ]
     : [];
   await bootSplashReady(required, cosmetic, BOOT_SPLASH_COSMETIC_WAIT_MS, delay);
+  // After wireStartScreens AND its localized reveal: a held Play replay must not
+  // run while #start-screen is still visibility:hidden (issue: first Play after
+  // another click looked like a no-op).
+  if (opts.announceStartScreensReady !== false) {
+    document.dispatchEvent(new Event(BOOT_SPLASH_OWNED_EVENT));
+  }
   lift(opts.fadeMs);
 }

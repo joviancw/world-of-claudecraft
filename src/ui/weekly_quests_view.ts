@@ -16,6 +16,7 @@ import { FACTION_IDS, type FactionId, maxStandingForLevel } from '../sim/faction
 import type { WeeklyQuestProgress } from '../sim/types';
 import { weeklyQuestRewardCopper } from '../sim/weekly_quests';
 import { npcDisplayName, npcDisplayTitle } from './entity_display_core';
+import { privateRealmWeekendAdvertised } from './private_realm_weekend_ui';
 import { itemDisplayName } from './entity_i18n';
 import { formatDuration, formatMoney, formatNumber, t } from './i18n';
 
@@ -138,9 +139,15 @@ function categoryText(kind: WeeklyQuestKind): string {
   return t(`hudChrome.weekly.kinds.${kind}.category`);
 }
 
+function weeklyQuestMaySwap(held: WeeklyQuestProgress | null): boolean {
+  return privateRealmWeekendAdvertised() && held?.state === 'active';
+}
+
 function cardState(quest: WeeklyQuestDef, held: WeeklyQuestProgress | null): WeeklyQuestCardState {
   if (!held) return 'open';
-  if (held.questId !== quest.id) return 'locked';
+  if (held.questId !== quest.id) {
+    return weeklyQuestMaySwap(held) ? 'open' : 'locked';
+  }
   return held.state === 'completed' ? 'completed' : 'active';
 }
 

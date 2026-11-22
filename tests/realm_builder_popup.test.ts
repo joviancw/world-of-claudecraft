@@ -9,7 +9,10 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RealmBuilderHonour } from '../src/sim/content/realm_builders';
-import { REALM_BUILDER_PLACEHOLDER_NAME } from '../src/sim/content/realm_builders';
+import {
+  REALM_BUILDER_PLACEHOLDER_NAME,
+  setMonumentSpotlightKind,
+} from '../src/sim/content/realm_builders';
 import { ensureLocaleLoaded, setLanguage, t } from '../src/ui/i18n';
 import { presentRealmBuilder, RealmBuilderPopup } from '../src/ui/realm_builder_popup';
 
@@ -93,7 +96,7 @@ describe('RealmBuilderPopup', () => {
     const statue = { setRealmBuilderHonouree: vi.fn() };
     const show = vi.spyOn(popup, 'show');
     presentRealmBuilder(popup, statue, CURRENT, PAST);
-    expect(statue.setRealmBuilderHonouree).toHaveBeenCalledWith('Isolde Vane');
+    expect(statue.setRealmBuilderHonouree).toHaveBeenCalledWith({ name: 'Isolde Vane' });
     expect(document.querySelector('.rb-name')?.textContent).toBe('Isolde Vane');
     // Statue BEFORE card: the plate is the thing a player is looking at when
     // they click, so it must not lag the card by a frame.
@@ -104,31 +107,35 @@ describe('RealmBuilderPopup', () => {
     await ensureLocaleLoaded('ja_JP');
     setLanguage('ja_JP');
     presentRealmBuilder(popup, statue, PLACEHOLDER, []);
-    expect(statue.setRealmBuilderHonouree).toHaveBeenLastCalledWith(
-      t('hudChrome.realmBuilder.placeholderName'),
-    );
+    expect(statue.setRealmBuilderHonouree).toHaveBeenLastCalledWith({
+      name: t('hudChrome.realmBuilder.placeholderName'),
+    });
   });
 
   it('re-bakes the plate on a language switch, card open or not', async () => {
     const statue = { setRealmBuilderHonouree: vi.fn() };
     presentRealmBuilder(popup, statue, PLACEHOLDER, []);
-    expect(statue.setRealmBuilderHonouree).toHaveBeenLastCalledWith(REALM_BUILDER_PLACEHOLDER_NAME);
+    expect(statue.setRealmBuilderHonouree).toHaveBeenLastCalledWith({
+      name: REALM_BUILDER_PLACEHOLDER_NAME,
+    });
 
     // The card is closed, the plate is still standing: it follows the language.
     popup.hide();
     await ensureLocaleLoaded('ja_JP');
     setLanguage('ja_JP');
     popup.relocalize();
-    expect(statue.setRealmBuilderHonouree).toHaveBeenLastCalledWith(
-      t('hudChrome.realmBuilder.placeholderName'),
-    );
+    expect(statue.setRealmBuilderHonouree).toHaveBeenLastCalledWith({
+      name: t('hudChrome.realmBuilder.placeholderName'),
+    });
     expect(document.querySelector('.rb-popup')).toBeNull();
 
     // With the card open, both repaint.
     presentRealmBuilder(popup, statue, PLACEHOLDER, []);
     setLanguage('en');
     popup.relocalize();
-    expect(statue.setRealmBuilderHonouree).toHaveBeenLastCalledWith(REALM_BUILDER_PLACEHOLDER_NAME);
+    expect(statue.setRealmBuilderHonouree).toHaveBeenLastCalledWith({
+      name: REALM_BUILDER_PLACEHOLDER_NAME,
+    });
     expect(document.querySelector('.rb-name')?.textContent).toBe(REALM_BUILDER_PLACEHOLDER_NAME);
   });
 
@@ -199,5 +206,26 @@ describe('RealmBuilderPopup', () => {
     popup.relocalize();
     expect(document.querySelectorAll('.rb-popup')).toHaveLength(1);
     expect(document.querySelectorAll('.rb-item')).toHaveLength(2);
+  });
+
+  it('shows the latest friend award recipient and title when spotlight is friendAward', () => {
+    setMonumentSpotlightKind('friendAward');
+    const award: RealmBuilderHonour = {
+      year: 2026,
+      month: 9,
+      name: 'Wren Ashdown',
+      awardTitle: 'Bridge Builder',
+      giverName: 'Isolde Vane',
+    };
+    popup.show(award, []);
+    expect(document.querySelector('.tut-title')?.textContent).toBe(
+      t('hudChrome.realmBuilder.friendAwardTitle'),
+    );
+    expect(document.querySelector('.rb-award-title')?.textContent).toBe('Bridge Builder');
+    expect(document.querySelector('.rb-giver')?.textContent).toBe(
+      t('hudChrome.realmBuilder.friendAwardFromGiver', { giver: 'Isolde Vane' }),
+    );
+    expect(document.querySelector('.rb-month')).toBeNull();
+    setMonumentSpotlightKind('realmBuilder');
   });
 });

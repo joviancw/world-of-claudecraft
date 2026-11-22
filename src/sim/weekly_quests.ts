@@ -34,6 +34,10 @@ import type { PlayerMeta } from './sim';
 import type { SimContext } from './sim_context';
 import type { Entity, WeeklyQuestProgress } from './types';
 import { grantWorldQuestRewardItems } from './world_quest_reward_mail';
+import {
+  applyWeeklyQuestSwap,
+  privateRealmMaySwapWeeklyQuest,
+} from './private_realm_weekly_emissary';
 import { civilDayNumber } from './world_quest_rotation';
 
 const EPOCH_DAY = civilDayNumber(WEEKLY_QUEST_EPOCH_DAY) as number;

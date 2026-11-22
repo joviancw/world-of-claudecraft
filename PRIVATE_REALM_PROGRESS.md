@@ -25,7 +25,10 @@ One rules object, `PrivateRealmRules` in `src/sim/private_realm.ts`
 | `PRIVATE_REALM_DUNGEON_MIN_LEVEL` | 20 | every raid member must be this level to enter a five-player dungeon as a raid |
 | `PRIVATE_REALM_DUNGEON_HP` | 1.5 | enemy health multiplier for a raid-claimed five-player dungeon |
 | `PRIVATE_REALM_DUNGEON_DMG` | 1.15 | enemy damage multiplier for the same |
+| `PRIVATE_REALM_RELAX_RAID_LOCKOUTS` | on | `0` restores stock heroic and weekly raid lockouts |
+| `PRIVATE_REALM_DUNGEON_DYNAMIC_SCALE` | off | `1` uses the 8 vs 9 HP and damage table instead of the flat multipliers |
 | `PRIVATE_REALM_AWARD_DAILY_CAP` | 10 | custom awards one character may create per rolling day |
+| `PRIVATE_REALM_AWARD_MAX_GRANTS_CEILING` | 8 | max earners an author may set per public template |
 
 With `PRIVATE_REALM=1`, every account reads as fully subscribed for gameplay
 (`server/private_realm_membership.ts` via `getMembership`): adaptive armour,
@@ -178,6 +181,11 @@ Audit:
   (`src/ui/custom_awards_section.ts`, REST in `server/custom_awards_routes.ts`).
   The routes check account ownership of the named character on every call; a
   stock realm answers `enabled: false` and the section never shows.
+- Templates (`custom_award_templates`): optional `is_public` (realm catalog) and
+  `max_grants` (per-achievement earn cap; only template-based issues count).
+  `GET /api/custom-award-templates/catalog`, template `PATCH`, and account
+  `GET /api/custom-awards/inbox` for homepage toasts. Friend Awards nav is a
+  four-tab hub (browse, create and award, my achievements, hall).
 
 ## Award titles (M7)
 
@@ -271,7 +279,28 @@ announces to the realm.
 | 2026-11-13 | `npx tsc --noEmit` | pass |
 | 2026-11-13 | the 39 timed-out files re-run (2 workers, then one at a time, `env -u ALLOW_DEV_COMMANDS -u PRIVATE_REALM`) | all pass except one 30 s timeout in `tests/sfx_studio_server_security.test.ts` (file took 985 s); the branch touches no SFX or studio code. Needs a run on a quiet machine or CI |
 
+## Weekend mode (phase 1)
+
+Behind the same `PRIVATE_REALM=1` switch:
+
+- **Weekly emissary:** while a charge is `active`, pick another row to swap; progress
+  (`count`) resets to 0 (`chooseWeeklyQuest`, `private_realm_weekly_emissary.ts`). The
+  emissary window unlocks other cards when status advertises a private realm.
+- **Raid replay:** heroic and weekly raid lockouts do not block entry or gain new stamps
+  (`relaxRaidLockouts`, default on). `recordClearedRaidParticipant` and corpse or loot
+  return logic are unchanged. World-boss locks, weekly vault, and muster trophy locks are
+  still stock (phase 2).
+- **Nythraxis attunement:** the bound-guardian quest is not required to enter the arena on
+  a private realm (`canEnterNythraxisRaid`).
+- **Optional 8 vs 9 scaling:** set `PRIVATE_REALM_DUNGEON_DYNAMIC_SCALE=1` to use the table
+  in `private_realm_weekend_scale.ts` (9 players: 1.7 HP, 1.2 damage). Default stays the
+  flat 1.5 / 1.15 pair for both eight and nine.
+
+Pinned: `tests/weekly_quests.test.ts`, `tests/private_realm_raid_lockouts.test.ts`,
+`tests/private_realm_weekend_scale.test.ts`, `tests/deploy_private_realm.test.ts`.
+
 ## Outstanding
 
 - Human playtest of the boss kills with eight real players.
 - XP multiplier: set from the pace report after the first session.
+- Phase 2 evaluate: weekly vault rollover, world-boss locks, daily world-quest cadence.

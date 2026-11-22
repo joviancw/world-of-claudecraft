@@ -20,6 +20,7 @@
 // scope has not signed off on that. No Exchange UI, wallet code, or trading
 // flow attaches on a denied wrapped-shell path.
 import { DESKTOP_APP, NATIVE_APP } from '../client_origin';
+import { isCommerceChromeHiddenOnDocument } from '../ui/commerce_chrome_policy';
 import type {
   DesktopWalletBrowserAction,
   DesktopWalletBrowserResult,
@@ -123,6 +124,7 @@ export async function attachWocMarketExchange(
   deps: WocMarketWiringDeps,
   shell: WocMarketShell = defaultWocMarketShell(),
 ): Promise<boolean> {
+  if (isCommerceChromeHiddenOnDocument()) return false;
   if (!(await wocMarketAttachAllowed(shell))) {
     if (wocMarketBrowserHandoffAllowed(shell)) deps.hud.attachWocMarketBrowserOnlyNotice?.();
     return false;

@@ -38,6 +38,7 @@ import * as deedsMod from '../deeds';
 import { dungeonInstanceAt } from '../dungeon_floor';
 import { createMob, createNpc } from '../entity';
 import { applyDungeonMobTuning, mobTemplateForDungeonDifficulty } from '../instances/difficulty';
+import { privateRealmRelaxesRaidLockouts } from '../private_realm_raid_lockouts';
 import {
   claimedInstanceForMob,
   heroicLockoutId,
@@ -955,7 +956,9 @@ export function grantNythraxisLockout(ctx: SimContext, boss: Entity): void {
     // exact arena for a corpse run or loot (instances/raid_return.ts), and
     // the cleared claim takes the longer empty-instance grace.
     if (inst) recordClearedRaidParticipant(ctx, inst, meta, lockId);
-    meta.raidLockouts.set(lockId, until);
+    if (!privateRealmRelaxesRaidLockouts(ctx)) {
+      meta.raidLockouts.set(lockId, until);
+    }
   }
   // Raid deed credit stays scoped to the boss room roster.
   deedsMod.onNythraxisKillForDeeds(ctx, boss, roomMetas);

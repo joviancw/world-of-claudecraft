@@ -20,7 +20,14 @@
 // It is also the bust point for the public read's cache below, so a client
 // loading the world right after a save reads the new name, never a stale TTL.
 
-import { setRealmBuilderRoll } from '../src/sim/content/realm_builders';
+import { friendAwardSpotlightHonours } from '../src/sim/content/realm_builder_friend_award_spotlight';
+import {
+  type MonumentSpotlightKind,
+  setMonumentSpotlightKind,
+  setRealmBuilderRoll,
+} from '../src/sim/content/realm_builders';
+import { listFriendAwardSpotlightRows } from './realm_builder_friend_award_db';
+import { privateRealmRules } from './private_realm_config';
 import { requireAdmin } from './admin';
 import { createCachedRead } from './cached_read';
 import { pool } from './db';
@@ -61,6 +68,7 @@ export function setRealmBuilderDbForTests(overrides: Partial<typeof REAL_REALM_B
 /** Restore the real bundle after a setRealmBuilderDbForTests override. */
 export function resetRealmBuilderDbForTests(): void {
   realmBuilderDb = REAL_REALM_BUILDER_DB;
+  friendAwardMonumentOverride = null;
   publicRoll.bust();
 }
 
@@ -80,10 +88,46 @@ export interface PublicRealmBuilderEntry {
   year: number;
   month: number;
   name: string;
+  awardTitle?: string;
+  giverName?: string;
 }
 
-function toPublicEntry({ year, month, name }: RealmBuilderRow): PublicRealmBuilderEntry {
-  return { year, month, name };
+let friendAwardMonumentOverride: boolean | null = null;
+
+/** Pin the friend-award monument source off or on in tests (null restores env). */
+export function setFriendAwardMonumentForTests(enabled: boolean | null): void {
+  friendAwardMonumentOverride = enabled;
+  publicRoll.bust();
+}
+
+function friendAwardMonumentEnabled(): boolean {
+  if (friendAwardMonumentOverride !== null) return friendAwardMonumentOverride;
+  return privateRealmRules()?.achievements.customAwardsEnabled === true;
+}
+
+function monumentSpotlightWire(): MonumentSpotlightKind {
+  return friendAwardMonumentEnabled() ? 'friendAward' : 'realmBuilder';
+}
+
+function toPublicEntry(row: RealmBuilderRow | PublicRealmBuilderEntry): PublicRealmBuilderEntry {
+  const { year, month, name } = row;
+  const awardTitle = 'awardTitle' in row ? row.awardTitle : undefined;
+  const giverName = 'giverName' in row ? row.giverName : undefined;
+  return {
+    year,
+    month,
+    name,
+    ...(awardTitle ? { awardTitle } : {}),
+    ...(giverName ? { giverName } : {}),
+  };
+}
+
+async function loadFriendAwardPublicRoll(): Promise<PublicRealmBuilderEntry[]> {
+  const rows = await listFriendAwardSpotlightRows(pool, REALM);
+  const honours = friendAwardSpotlightHonours(rows);
+  setMonumentSpotlightKind('friendAward');
+  setRealmBuilderRoll(honours);
+  return honours.map(toPublicEntry);
 }
 
 /**
@@ -96,7 +140,13 @@ function toPublicEntry({ year, month, name }: RealmBuilderRow): PublicRealmBuild
 export const PUBLIC_ROLL_TTL_MS = 30_000;
 
 const publicRoll = createCachedRead(
-  async () => (await realmBuilderDb.listRealmBuilders()).map(toPublicEntry),
+  async () => {
+    if (friendAwardMonumentEnabled()) {
+      const rows = await listFriendAwardSpotlightRows(pool, REALM);
+      return friendAwardSpotlightHonours(rows).map(toPublicEntry);
+    }
+    return (await realmBuilderDb.listRealmBuilders()).map(toPublicEntry);
+  },
   // Read the clock through a closure so a test's fake timers reach it; the
   // default would capture the real Date.now at module load.
   { ttlMs: PUBLIC_ROLL_TTL_MS, now: () => Date.now() },
@@ -116,7 +166,12 @@ export async function publishRealmBuilderRoll(): Promise<RealmBuilderRow[]> {
   // Bust BEFORE the read so a public read racing this write cannot install a
   // pre-write snapshot after it (the lost-bust race cached_read closes).
   publicRoll.bust();
+  if (friendAwardMonumentEnabled()) {
+    await loadFriendAwardPublicRoll();
+    return [];
+  }
   const rows = await realmBuilderDb.listRealmBuilders();
+  setMonumentSpotlightKind('realmBuilder');
   setRealmBuilderRoll(rows.map(toPublicEntry));
   return rows;
 }
@@ -139,7 +194,11 @@ async function publicRollHandler(ctx: Ctx): Promise<void> {
     json(ctx.res, 429, { error: 'rate limited' });
     return;
   }
-  json(ctx.res, 200, { realm: REALM, entries: await publicRoll.read() });
+  json(ctx.res, 200, {
+    realm: REALM,
+    spotlight: monumentSpotlightWire(),
+    entries: await publicRoll.read(),
+  });
 }
 
 /** GET /admin/api/realm-builders: the roll, for the dashboard. */

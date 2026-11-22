@@ -55,6 +55,7 @@ import { tickTrashKits } from '../mob/trash_kit';
 import { dungeonDoorPos } from '../moved_objects';
 import { PLAYER_BODY_RADIUS } from '../pathfind';
 import { privateRealmRaidAdmits } from '../private_realm';
+import { privateRealmRelaxesRaidLockouts } from '../private_realm_raid_lockouts';
 import { cancelProfessionSessionOnDisplacement } from '../professions/session_teardown';
 import { DAILY_LOCKOUT_RAID_ROOMS, isRaidRoom, WEEKLY_LOCKOUT_RAID_ROOMS } from '../raid_rooms';
 import type { InstanceSlot, Party, PlayerMeta } from '../sim';
@@ -471,7 +472,11 @@ export function enterDungeon(
     deny(r.meta.entityId, 'You must convert your party to a raid group first.');
     return false;
   }
-  if (dungeonId === 'nythraxis_boss_arena' && !canEnterNythraxisRaid(r.meta) && !bypass) {
+  if (
+    dungeonId === 'nythraxis_boss_arena' &&
+    !canEnterNythraxisRaid(ctx, r.meta) &&
+    !bypass
+  ) {
     deny(r.meta.entityId, 'The royal door is sealed to you.');
     return false;
   }
@@ -819,11 +824,13 @@ export function enterDungeon(
   return true;
 }
 
-function canEnterNythraxisRaid(meta: PlayerMeta): boolean {
+function canEnterNythraxisRaid(ctx: SimContext, meta: PlayerMeta): boolean {
+  if (ctx.cfg.privateRealm) return true;
   return meta.questsDone.has('q_nythraxis_bound_guardian');
 }
 
 function isRaidLocked(ctx: SimContext, meta: PlayerMeta, dungeonId: string, prune = true): boolean {
+  if (privateRealmRelaxesRaidLockouts(ctx)) return false;
   const until = meta.raidLockouts.get(dungeonId) ?? 0;
   if (until <= ctx.lockoutNowMs()) {
     if (prune) meta.raidLockouts.delete(dungeonId);
@@ -1477,7 +1484,9 @@ function lockToHeroicClaim(
 ): void {
   const lockId = heroicLockoutId(inst.dungeonId);
   recordClearedRaidParticipant(ctx, inst, meta, lockId);
-  meta.raidLockouts.set(lockId, lockedUntil);
+  if (!privateRealmRelaxesRaidLockouts(ctx)) {
+    meta.raidLockouts.set(lockId, lockedUntil);
+  }
 }
 
 function heroicRewardWindowToken(lockedUntil: number): string {
@@ -1559,7 +1568,9 @@ export function awardHeroicMarks(
         // participants back for loot and corpse runs (the heroic idiom).
         // Only players who actually entered mint the durable return key.
         recordClearedRaidParticipant(ctx, inst, meta, inst.dungeonId);
-        meta.raidLockouts.set(inst.dungeonId, lockedUntil);
+        if (!privateRealmRelaxesRaidLockouts(ctx)) {
+          meta.raidLockouts.set(inst.dungeonId, lockedUntil);
+        }
       }
     }
     return;

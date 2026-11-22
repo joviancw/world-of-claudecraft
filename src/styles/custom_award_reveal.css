@@ -1,5 +1,32 @@
 /* Player-awarded achievement reveal: central crest, glow, and CSS sparks. */
 @layer components {
+  .custom-award-confetti {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 10049;
+  }
+  .custom-award-confetti i {
+    position: absolute;
+    top: -18px;
+    width: 10px;
+    height: 16px;
+    border-radius: 2px;
+    opacity: 0.95;
+    animation: custom-award-confetti-fall linear forwards;
+  }
+  @keyframes custom-award-confetti-fall {
+    0% {
+      transform: translateY(-24px) rotate(0deg);
+      opacity: 1;
+    }
+    100% {
+      transform: translateY(105vh) rotate(640deg);
+      opacity: 0.55;
+    }
+  }
+
   .custom-award-reveal {
     position: fixed;
     inset: 0;
@@ -7,12 +34,10 @@
     align-items: center;
     justify-content: center;
     pointer-events: none;
-    z-index: 88;
+    z-index: 10050;
     opacity: 0;
     visibility: hidden;
-    transition:
-      opacity 0.35s ease,
-      visibility 0.35s ease;
+    transition: opacity 0.35s ease, visibility 0.35s ease;
   }
 
   .custom-award-reveal--visible {
@@ -76,8 +101,7 @@
     pointer-events: none;
   }
 
-  .custom-award-reveal.custom-award-reveal--visible.custom-award-reveal--motion
-    .custom-award-reveal__glow {
+  .custom-award-reveal.custom-award-reveal--visible.custom-award-reveal--motion .custom-award-reveal__glow {
     animation: custom-award-reveal-glow 2.8s ease-out infinite;
   }
 
@@ -98,53 +122,66 @@
     opacity: 0;
   }
 
-  .custom-award-reveal.custom-award-reveal--visible.custom-award-reveal--motion
-    .custom-award-reveal__spark:nth-child(1) {
+  .custom-award-reveal.custom-award-reveal--visible.custom-award-reveal--motion .custom-award-reveal__spark:nth-child(1) {
     top: 18%;
     left: 22%;
     animation: custom-award-reveal-spark 1.4s ease-out 0.1s infinite;
   }
-  .custom-award-reveal.custom-award-reveal--visible.custom-award-reveal--motion
-    .custom-award-reveal__spark:nth-child(2) {
+  .custom-award-reveal.custom-award-reveal--visible.custom-award-reveal--motion .custom-award-reveal__spark:nth-child(2) {
     top: 12%;
     right: 20%;
     animation: custom-award-reveal-spark 1.6s ease-out 0.25s infinite;
   }
-  .custom-award-reveal.custom-award-reveal--visible.custom-award-reveal--motion
-    .custom-award-reveal__spark:nth-child(3) {
+  .custom-award-reveal.custom-award-reveal--visible.custom-award-reveal--motion .custom-award-reveal__spark:nth-child(3) {
     bottom: 20%;
     left: 16%;
     animation: custom-award-reveal-spark 1.5s ease-out 0.4s infinite;
   }
-  .custom-award-reveal.custom-award-reveal--visible.custom-award-reveal--motion
-    .custom-award-reveal__spark:nth-child(4) {
+  .custom-award-reveal.custom-award-reveal--visible.custom-award-reveal--motion .custom-award-reveal__spark:nth-child(4) {
     bottom: 16%;
     right: 18%;
     animation: custom-award-reveal-spark 1.7s ease-out 0.15s infinite;
   }
-  .custom-award-reveal.custom-award-reveal--visible.custom-award-reveal--motion
-    .custom-award-reveal__spark:nth-child(5) {
+  .custom-award-reveal.custom-award-reveal--visible.custom-award-reveal--motion .custom-award-reveal__spark:nth-child(5) {
     top: 45%;
     left: 8%;
     animation: custom-award-reveal-spark 1.8s ease-out 0.55s infinite;
   }
-  .custom-award-reveal.custom-award-reveal--visible.custom-award-reveal--motion
-    .custom-award-reveal__spark:nth-child(6) {
+  .custom-award-reveal.custom-award-reveal--visible.custom-award-reveal--motion .custom-award-reveal__spark:nth-child(6) {
     top: 42%;
     right: 10%;
     animation: custom-award-reveal-spark 1.3s ease-out 0.35s infinite;
   }
-  .custom-award-reveal.custom-award-reveal--visible.custom-award-reveal--motion
-    .custom-award-reveal__spark:nth-child(7) {
+  .custom-award-reveal.custom-award-reveal--visible.custom-award-reveal--motion .custom-award-reveal__spark:nth-child(7) {
     top: 28%;
     left: 48%;
     animation: custom-award-reveal-spark 1.55s ease-out 0.65s infinite;
   }
-  .custom-award-reveal.custom-award-reveal--visible.custom-award-reveal--motion
-    .custom-award-reveal__spark:nth-child(8) {
+  .custom-award-reveal.custom-award-reveal--visible.custom-award-reveal--motion .custom-award-reveal__spark:nth-child(8) {
     bottom: 30%;
     left: 46%;
     animation: custom-award-reveal-spark 1.45s ease-out 0.2s infinite;
+  }
+
+  .custom-award-reveal__crest-wrap {
+    position: relative;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+  }
+
+  .custom-award-reveal__ring {
+    position: absolute;
+    width: calc(100% + 36px);
+    height: calc(100% + 36px);
+    border-radius: 50%;
+    border: 2px solid color-mix(in srgb, var(--color-gold) 55%, transparent);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .custom-award-reveal.custom-award-reveal--visible.custom-award-reveal--motion .custom-award-reveal__ring {
+    animation: custom-award-reveal-ring 2.4s ease-out infinite;
   }
 
   .custom-award-reveal__crest {
@@ -187,6 +224,30 @@
 
   .custom-award-reveal--recipient .custom-award-reveal__title {
     font-size: clamp(26px, 4.2vw, 38px);
+  }
+
+  .custom-award-reveal__hero {
+    position: relative;
+    z-index: 2;
+    margin: 2px 0 0;
+    font-size: clamp(28px, 5vw, 44px);
+    font-weight: 900;
+    line-height: 1.1;
+    letter-spacing: 0.02em;
+    color: var(--color-gold);
+    text-shadow:
+      0 0 20px color-mix(in srgb, var(--color-gold) 70%, #fff),
+      0 3px 12px color-mix(in srgb, #000 55%, transparent);
+    animation: custom-award-reveal-hero 0.85s cubic-bezier(0.2, 1.15, 0.25, 1) 0.12s both;
+  }
+
+  .custom-award-reveal--spectator .custom-award-reveal__hero {
+    font-size: clamp(32px, 5.6vw, 52px);
+    margin-bottom: 4px;
+  }
+
+  .custom-award-reveal--recipient .custom-award-reveal__hero {
+    font-size: clamp(24px, 4.4vw, 36px);
   }
 
   .custom-award-reveal__recipient,
@@ -255,6 +316,35 @@
     }
   }
 
+  @keyframes custom-award-reveal-hero {
+    0% {
+      opacity: 0;
+      transform: scale(0.82) translateY(12px);
+    }
+    55% {
+      opacity: 1;
+      transform: scale(1.08) translateY(0);
+    }
+    100% {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+  }
+
+  @keyframes custom-award-reveal-ring {
+    0% {
+      opacity: 0;
+      transform: scale(0.75);
+    }
+    35% {
+      opacity: 0.85;
+    }
+    100% {
+      opacity: 0;
+      transform: scale(1.35);
+    }
+  }
+
   @keyframes custom-award-reveal-spark {
     0% {
       opacity: 0;
@@ -284,5 +374,15 @@
 
   body.mobile-touch .custom-award-reveal__description {
     font-size: 13px;
+  }
+
+  body.reduce-motion .custom-award-confetti {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .custom-award-confetti {
+    display: none;
   }
 }

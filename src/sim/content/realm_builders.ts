@@ -25,6 +25,22 @@ export interface RealmBuilderHonour {
   readonly year: number;
   readonly month: number;
   readonly name: string;
+  /** Set when the monument spotlight tracks friend awards (private realm). */
+  readonly awardTitle?: string;
+  readonly giverName?: string;
+}
+
+/** Monument spotlight source: admin month roll vs friend-award feed. */
+export type MonumentSpotlightKind = 'realmBuilder' | 'friendAward';
+
+let spotlightKind: MonumentSpotlightKind = 'realmBuilder';
+
+export function monumentSpotlightKind(): MonumentSpotlightKind {
+  return spotlightKind;
+}
+
+export function setMonumentSpotlightKind(kind: MonumentSpotlightKind): void {
+  spotlightKind = kind;
 }
 
 /**
@@ -57,7 +73,13 @@ let roll: readonly RealmBuilderHonour[] = Object.freeze([]);
 export function setRealmBuilderRoll(entries: readonly RealmBuilderHonour[]): void {
   roll = Object.freeze(
     entries.map((entry) =>
-      Object.freeze({ year: entry.year, month: entry.month, name: entry.name }),
+      Object.freeze({
+        year: entry.year,
+        month: entry.month,
+        name: entry.name,
+        ...(entry.awardTitle ? { awardTitle: entry.awardTitle } : {}),
+        ...(entry.giverName ? { giverName: entry.giverName } : {}),
+      }),
     ),
   );
 }
@@ -65,6 +87,7 @@ export function setRealmBuilderRoll(entries: readonly RealmBuilderHonour[]): voi
 /** Drop back to the shipped placeholder (used by tests and by world teardown). */
 export function resetRealmBuilderRoll(): void {
   roll = Object.freeze([]);
+  spotlightKind = 'realmBuilder';
 }
 
 /** The honouree the monument is projecting right now. */

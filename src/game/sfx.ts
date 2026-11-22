@@ -43,6 +43,11 @@ import {
 } from './sfx_residency_core';
 import { loadRuntimeSfxPack } from './sfx_runtime_pack';
 import {
+  MARSH_NEAR_WATER_LOWPASS_HZ,
+  MARSH_WIND_AMBIENCE_LOWPASS_HZ,
+  marshWindAmbienceGain,
+} from './marsh_wind_ambience_core';
+import {
   newTavernAmbienceMix,
   TAVERN_AMBIENCE_SILENT,
   tavernAmbienceMix,
@@ -1938,30 +1943,9 @@ class Sfx {
         ? 0.12
         : 0,
     );
-    // The dusk realm shares the marsh's low still-air bed, kept quieter: a
-    // sheltered valley, no open-ridge wind. ...and the ember wastes a faint
-    // dry-air version of the same bed. Cave (paint-only) borrows the marsh bed.
-    const marshBed =
-      biome === 'marsh' || biome === 'cave'
-        ? 0.13
-        : biome === 'dusk'
-          ? 0.07
-          : biome === 'ember'
-            ? 0.05
-            : biome === 'amber'
-              ? 0.09
-              : biome === 'fen'
-                ? 0.11
-                : biome === 'night'
-                  ? 0.06 // hushed still night air
-                  : biome === 'haunt'
-                    ? 0.14 // the wood breathes: thick still air
-                    : biome === 'jungle'
-                      ? 0.1 // humid insect drone
-                      : biome === 'garden'
-                        ? 0.07 // bees in the beds
-                        : 0;
-    this.ambient('amb_wind_marsh', !inDungeon ? marshBed : 0);
+    const marshBed = marshWindAmbienceGain(biome, inDungeon);
+    this.ambient('amb_wind_marsh', marshBed);
+    if (marshBed > 0) this.setLoopLowpass('amb_wind_marsh', MARSH_WIND_AMBIENCE_LOWPASS_HZ);
     // the Frostveil shares the peaks' ridge wind, a touch stronger in the mist;
     // desert/volcano (paint-only) borrow the peaks ridge bed too. 0.12 matches
     // amb_wind_vale's mix target: peaks/vale/marsh are generated to the same
@@ -1976,9 +1960,14 @@ class Sfx {
             ? 0.24
             : 0;
     this.ambient('amb_wind_peaks', !inDungeon ? peaksBed : 0);
-    this.ambient('amb_rain', precip === 'rain' ? 0.11 : 0); // sharp clip, kept very low
+    this.ambient('amb_rain', precip === 'rain' ? 0.14 : 0);
+    if (precip === 'rain') this.setLoopLowpass('amb_rain', 6500);
     this.ambient('amb_snow', precip === 'snow' ? 0.13 : 0);
-    this.ambient('amb_water', nearWater ? 0.18 : 0);
+    const waterGain = nearWater ? 0.18 : 0;
+    this.ambient('amb_water', waterGain);
+    if (waterGain > 0 && biome === 'marsh') {
+      this.setLoopLowpass('amb_water', MARSH_NEAR_WATER_LOWPASS_HZ);
+    }
     const activeIds = new Set<string>();
     for (let i = 0; i < points.length; i++) {
       activeIds.add(points[i].id);

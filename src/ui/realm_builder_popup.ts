@@ -1,7 +1,6 @@
-// The Realm Builder honour roll: a small centered card listing who the
-// Eastbrook Vale monument is honouring this month and everyone it has honoured
-// before, opened by the HUD's 'realmBuilder' event arm and closed by its one
-// button.
+// The Eastbrook Vale monument inspect card: the monthly realm-builder roll on
+// stock realms, or the latest friend awards on a private realm with custom
+// awards (src/net/realm_builder_roll.ts).
 //
 // Chrome and a11y follow src/ui/noticeboard_popup.ts exactly, and for the same
 // reasons: it reuses the tutorial card family (.tut-card plus the .rb-*
@@ -17,13 +16,20 @@
 // signpost's guild names: only the chrome, the month and the unclaimed plate's
 // placeholder (src/ui/realm_builder_name.ts) localize.
 
-import { isPlaceholderRealmBuilder, type RealmBuilderHonour } from '../sim/content/realm_builders';
+import { isFriendAwardHonour } from '../sim/content/realm_builder_friend_award_spotlight';
+import {
+  isPlaceholderRealmBuilder,
+  monumentSpotlightKind,
+  type RealmBuilderHonour,
+} from '../sim/content/realm_builders';
 import { formatDateTime, t } from './i18n';
 import { displayRealmBuilderName } from './realm_builder_name';
+import type { RealmBuilderPlateLines } from './realm_builder_plate';
+import { realmBuilderPlateLines } from './realm_builder_plate';
 
 /** The half of the renderer this card's event also has to reach. */
 export interface RealmBuilderStatue {
-  setRealmBuilderHonouree(name: string): void;
+  setRealmBuilderHonouree(lines: RealmBuilderPlateLines): void;
 }
 
 /**
@@ -42,7 +48,8 @@ export function presentRealmBuilder(
   past: readonly RealmBuilderHonour[],
 ): void {
   popup.attachStatue(statue);
-  statue.setRealmBuilderHonouree(displayRealmBuilderName(current));
+  const plate = realmBuilderPlateLines(current);
+  statue.setRealmBuilderHonouree(plate);
   popup.show(current, past);
 }
 
@@ -53,6 +60,10 @@ function honourMonthLabel(honour: RealmBuilderHonour): string {
     month: 'long',
     timeZone: 'UTC',
   });
+}
+
+function friendAwardMode(): boolean {
+  return monumentSpotlightKind() === 'friendAward';
 }
 
 export class RealmBuilderPopup {
@@ -74,27 +85,43 @@ export class RealmBuilderPopup {
     const ui = document.getElementById('ui');
     if (!ui) return;
 
+    const friendAwards = friendAwardMode();
     const root = document.createElement('div');
     root.className = 'tut-card rb-popup';
     root.setAttribute('role', 'status');
 
     const title = document.createElement('div');
     title.className = 'tut-title';
-    title.textContent = t('hudChrome.realmBuilder.title');
+    title.textContent = friendAwards
+      ? t('hudChrome.realmBuilder.friendAwardTitle')
+      : t('hudChrome.realmBuilder.title');
     root.appendChild(title);
 
     const currentBlock = document.createElement('div');
     currentBlock.className = 'rb-current';
     const currentLabel = document.createElement('div');
     currentLabel.className = 'rb-label';
-    currentLabel.textContent = t('hudChrome.realmBuilder.currentLabel');
+    currentLabel.textContent = friendAwards
+      ? t('hudChrome.realmBuilder.friendAwardCurrentLabel')
+      : t('hudChrome.realmBuilder.currentLabel');
     const currentName = document.createElement('div');
     currentName.className = 'rb-name';
     currentName.textContent = displayRealmBuilderName(current);
     currentBlock.append(currentLabel, currentName);
-    // The placeholder is not an award, so it carries no month: printing one
-    // would date a prize nobody has won yet.
-    if (!isPlaceholderRealmBuilder(current)) {
+    if (friendAwards && isFriendAwardHonour(current)) {
+      const awardTitle = document.createElement('div');
+      awardTitle.className = 'rb-award-title';
+      awardTitle.textContent = current.awardTitle ?? '';
+      currentBlock.appendChild(awardTitle);
+      if (current.giverName) {
+        const giver = document.createElement('div');
+        giver.className = 'rb-giver';
+        giver.textContent = t('hudChrome.realmBuilder.friendAwardFromGiver', {
+          giver: current.giverName,
+        });
+        currentBlock.appendChild(giver);
+      }
+    } else if (!isPlaceholderRealmBuilder(current)) {
       const currentMonth = document.createElement('div');
       currentMonth.className = 'rb-month';
       currentMonth.textContent = honourMonthLabel(current);
@@ -103,14 +130,18 @@ export class RealmBuilderPopup {
     if (isPlaceholderRealmBuilder(current)) {
       const hint = document.createElement('div');
       hint.className = 'rb-hint';
-      hint.textContent = t('hudChrome.realmBuilder.placeholderHint');
+      hint.textContent = friendAwards
+        ? t('hudChrome.realmBuilder.friendAwardPlaceholderHint')
+        : t('hudChrome.realmBuilder.placeholderHint');
       currentBlock.appendChild(hint);
     }
     root.appendChild(currentBlock);
 
     const pastTitle = document.createElement('div');
     pastTitle.className = 'rb-past-title';
-    pastTitle.textContent = t('hudChrome.realmBuilder.pastTitle');
+    pastTitle.textContent = friendAwards
+      ? t('hudChrome.realmBuilder.friendAwardPastTitle')
+      : t('hudChrome.realmBuilder.pastTitle');
     root.appendChild(pastTitle);
 
     const list = document.createElement('div');
@@ -118,19 +149,31 @@ export class RealmBuilderPopup {
     if (past.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'rb-empty';
-      empty.textContent = t('hudChrome.realmBuilder.pastEmpty');
+      empty.textContent = friendAwards
+        ? t('hudChrome.realmBuilder.friendAwardPastEmpty')
+        : t('hudChrome.realmBuilder.pastEmpty');
       list.appendChild(empty);
     } else {
       for (const honour of past) {
         const item = document.createElement('div');
         item.className = 'rb-item';
-        const month = document.createElement('div');
-        month.className = 'rb-item-month';
-        month.textContent = honourMonthLabel(honour);
-        const name = document.createElement('div');
-        name.className = 'rb-item-name';
-        name.textContent = honour.name;
-        item.append(month, name);
+        if (friendAwards && isFriendAwardHonour(honour)) {
+          const award = document.createElement('div');
+          award.className = 'rb-item-award';
+          award.textContent = honour.awardTitle ?? '';
+          const name = document.createElement('div');
+          name.className = 'rb-item-name';
+          name.textContent = honour.name;
+          item.append(award, name);
+        } else {
+          const month = document.createElement('div');
+          month.className = 'rb-item-month';
+          month.textContent = honourMonthLabel(honour);
+          const name = document.createElement('div');
+          name.className = 'rb-item-name';
+          name.textContent = honour.name;
+          item.append(month, name);
+        }
         list.appendChild(item);
       }
     }
@@ -158,7 +201,7 @@ export class RealmBuilderPopup {
    *  repaint the open card's chrome strings. */
   relocalize(): void {
     if (this.current && this.statue) {
-      this.statue.setRealmBuilderHonouree(displayRealmBuilderName(this.current));
+      this.statue.setRealmBuilderHonouree(realmBuilderPlateLines(this.current));
     }
     if (this.root && this.current) this.show(this.current, this.past);
   }

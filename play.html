@@ -1382,10 +1382,24 @@
               <path fill="currentColor" d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5m14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z"/>
             </svg>
           </div>
-          <h2 class="skeleton-title" data-i18n="friendAwards.title">Friend Awards Hall</h2>
-          <p class="skeleton-desc" data-i18n="friendAwards.desc">Every account on this realm and the awards players received from one another.</p>
-          <div id="fa-hall" class="fa-hall" aria-live="polite">
-            <div class="fa-loading" data-i18n="game.leaderboard.loading">Loading rankings…</div>
+          <h2 class="skeleton-title" data-i18n="friendAwards.title">Friend Awards</h2>
+          <p class="skeleton-desc" data-i18n="friendAwards.desc">Browse public achievements, create and issue awards, and see what players earned.</p>
+          <div id="fa-inbox-toast" class="fa-inbox-toast" role="status" aria-live="polite" hidden></div>
+          <div class="fa-hub-tabs" role="tablist" aria-label="Friend awards">
+            <button type="button" class="fa-tab" id="fa-tab-browse" role="tab" aria-selected="true" data-i18n="friendAwards.tabBrowse">Browse</button>
+            <button type="button" class="fa-tab" id="fa-tab-authored" role="tab" aria-selected="false" tabindex="-1" data-i18n="friendAwards.tabAuthored">My creations</button>
+            <button type="button" class="fa-tab" id="fa-tab-earned" role="tab" aria-selected="false" tabindex="-1" data-i18n="friendAwards.tabEarned">Earned</button>
+            <button type="button" class="fa-tab" id="fa-tab-given" role="tab" aria-selected="false" tabindex="-1" data-i18n="friendAwards.tabGiven">Given out</button>
+            <button type="button" class="fa-tab" id="fa-tab-hall" role="tab" aria-selected="false" tabindex="-1" data-i18n="friendAwards.tabHall">Hall</button>
+          </div>
+          <div id="fa-panel-browse" class="fa-tab-panel" role="tabpanel"></div>
+          <div id="fa-panel-authored" class="fa-tab-panel" role="tabpanel" hidden></div>
+          <div id="fa-panel-earned" class="fa-tab-panel" role="tabpanel" hidden></div>
+          <div id="fa-panel-given" class="fa-tab-panel" role="tabpanel" hidden></div>
+          <div id="fa-panel-hall" class="fa-tab-panel" role="tabpanel" hidden>
+            <div id="fa-hall" class="fa-hall" aria-live="polite">
+              <div class="fa-loading" data-i18n="game.leaderboard.loading">Loading rankings…</div>
+            </div>
           </div>
         </div>
       </section>

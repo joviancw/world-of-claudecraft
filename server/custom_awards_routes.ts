@@ -8,15 +8,29 @@
 // writes 404, so a stock realm exposes nothing.
 
 import type { Pool } from 'pg';
+import {
+  listCustomAwardRecipientNames,
+  listCustomAwardRecipientNamesForAccount,
+} from './custom_award_recipients_db';
 import { customAwardChanged } from './custom_award_changes';
-import { draftCustomAwardTemplate } from './custom_award_grant';
+import {
+  bustCustomAwardCatalog,
+  catalogRowJson,
+  readCustomAwardCatalog,
+} from './custom_award_catalog_cache';
+import {
+  cleanAwardTemplateText,
+  draftCustomAwardTemplate,
+  type CustomAwardGrantResult,
+  grantCustomAwardFromTemplate,
+  normalizeTemplateMaxGrants,
+} from './custom_award_grant';
 import {
   type CustomAwardTemplatesStore,
   customAwardTemplatesStore,
 } from './custom_award_templates_db';
 import { customAwardsService } from './custom_awards_bridge';
 import { type CustomAwardsStore, customAwardsStore } from './custom_awards_db';
-import { getCharacter } from './db';
 import { ctxAccountId } from './http/context';
 import { withBody } from './http/middleware/body';
 import { requireAccount } from './http/middleware/require_account';
@@ -32,6 +46,10 @@ export interface CustomAwardsRuntime {
   store: CustomAwardsStore;
   templates: CustomAwardTemplatesStore;
   ownsCharacter(accountId: number, characterId: number): Promise<boolean>;
+  giverNameForIssue(accountId: number, characterId: number): Promise<string | null>;
+  listIssueRecipientNames(characterId: number): Promise<string[]>;
+  listIssueRecipientNamesForAccount(accountId: number): Promise<string[]>;
+  anyOwnedCharacterId(accountId: number): Promise<number | null>;
   enabled(): boolean;
   achievementRules(): import('../src/sim/private_realm').PrivateRealmAchievementRules | null;
 }
@@ -51,6 +69,20 @@ async function useRuntime(): Promise<CustomAwardsRuntime> {
     templates: customAwardTemplatesStore(() => db.pool as Pool, REALM),
     ownsCharacter: async (accountId, characterId) =>
       (await db.getCharacter(accountId, characterId)) !== null,
+    giverNameForIssue: async (accountId, characterId) =>
+      (await db.getCharacter(accountId, characterId))?.name ?? null,
+    listIssueRecipientNames: async (characterId) =>
+      listCustomAwardRecipientNames(db.pool as Pool, REALM, characterId),
+    listIssueRecipientNamesForAccount: async (accountId) =>
+      listCustomAwardRecipientNamesForAccount(db.pool as Pool, REALM, accountId),
+    anyOwnedCharacterId: async (accountId) => {
+      const row = await (db.pool as Pool).query(
+        'SELECT id FROM characters WHERE account_id = $1 AND realm = $2 ORDER BY id LIMIT 1',
+        [accountId, REALM],
+      );
+      const id = row.rows[0]?.id;
+      return id !== undefined ? Number(id) : null;
+    },
     enabled: () => privateRealmRules()?.achievements.customAwardsEnabled === true,
     achievementRules: () => privateRealmRules()?.achievements ?? null,
   };
@@ -60,6 +92,27 @@ async function useRuntime(): Promise<CustomAwardsRuntime> {
 function positiveInt(raw: unknown): number | null {
   const n = typeof raw === 'string' ? Number(raw) : raw;
   return typeof n === 'number' && Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+function nonNegativeInt(raw: unknown): number {
+  const n = typeof raw === 'string' ? Number(raw) : raw;
+  if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 0) return 0;
+  return n;
+}
+
+function templateRowJson(row: import('./custom_award_templates_db').CustomAwardTemplateRow) {
+  const exhausted =
+    row.maxGrants !== null && row.maxGrants > 0 && row.grantsUsed >= row.maxGrants;
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    isPublic: row.isPublic,
+    maxGrants: row.maxGrants,
+    grantsUsed: row.grantsUsed,
+    exhausted,
+    createdAt: row.createdAt,
+  };
 }
 
 /** The owned character the request names, or null after answering 4xx. */
@@ -80,17 +133,49 @@ async function ownedCharacterId(
   return characterId;
 }
 
-/** GET /api/custom-awards/given?character=<id>: awards this giver issued. */
+/** Owned character for grant/create anchoring (body character optional). */
+async function resolveActorCharacterId(
+  ctx: Ctx,
+  rt: CustomAwardsRuntime,
+  raw: unknown,
+): Promise<number | null> {
+  const accountId = ctxAccountId(ctx);
+  const explicit = positiveInt(raw);
+  if (explicit !== null) {
+    if (!(await rt.ownsCharacter(accountId, explicit))) {
+      json(ctx.res, 404, NOT_FOUND);
+      return null;
+    }
+    return explicit;
+  }
+  const any = await rt.anyOwnedCharacterId(accountId);
+  if (any === null) json(ctx.res, 404, NOT_FOUND);
+  return any;
+}
+
+/** GET /api/custom-award-recipients: other realm characters for the issue picker. */
+async function listRecipientsHandler(ctx: Ctx): Promise<void> {
+  const rt = await useRuntime();
+  if (!rt.enabled()) {
+    json(ctx.res, 200, { recipients: [] });
+    return;
+  }
+  const accountId = ctxAccountId(ctx);
+  const names = await rt.listIssueRecipientNamesForAccount(accountId);
+  json(ctx.res, 200, {
+    recipients: names.map((name) => ({ name })),
+  });
+}
+
+/** GET /api/custom-awards/given: awards this account issued. */
 async function listGivenHandler(ctx: Ctx): Promise<void> {
   const rt = await useRuntime();
   if (!rt.enabled()) {
     json(ctx.res, 200, { enabled: false, awards: [] });
     return;
   }
-  const raw = ctx.query.character;
-  const characterId = await ownedCharacterId(ctx, rt, Array.isArray(raw) ? raw[0] : raw);
-  if (characterId === null) return;
-  json(ctx.res, 200, { enabled: true, awards: await rt.store.listGivenBy(characterId) });
+  const accountId = ctxAccountId(ctx);
+  json(ctx.res, 200, { enabled: true, awards: await rt.store.listGivenByAccount(accountId) });
 }
 
 /** GET /api/custom-awards/public?name=<character>: visible awards on a player. */
@@ -112,17 +197,15 @@ async function listPublicHandler(ctx: Ctx): Promise<void> {
   });
 }
 
-/** GET /api/custom-awards?character=<id>: the recipient's awards, newest first. */
+/** GET /api/custom-awards: earned awards for every character on this account. */
 async function listHandler(ctx: Ctx): Promise<void> {
   const rt = await useRuntime();
   if (!rt.enabled()) {
     json(ctx.res, 200, { enabled: false, awards: [] });
     return;
   }
-  const raw = ctx.query.character;
-  const characterId = await ownedCharacterId(ctx, rt, Array.isArray(raw) ? raw[0] : raw);
-  if (characterId === null) return;
-  json(ctx.res, 200, { enabled: true, awards: await rt.store.listFor(characterId) });
+  const accountId = ctxAccountId(ctx);
+  json(ctx.res, 200, { enabled: true, awards: await rt.store.listForAccount(accountId) });
 }
 
 /** POST /api/custom-awards/hide { character, award, hidden }. */
@@ -138,15 +221,15 @@ async function hideHandler(ctx: Ctx): Promise<void> {
     json(ctx.res, 400, INVALID_INPUT);
     return;
   }
-  const characterId = await ownedCharacterId(ctx, rt, body.character);
-  if (characterId === null) return;
-  const ok = await rt.store.setHidden(characterId, awardId, body.hidden);
+  const accountId = ctxAccountId(ctx);
+  const ok = await rt.store.setHidden(accountId, awardId, body.hidden);
   if (!ok) return json(ctx.res, 404, NOT_FOUND);
-  customAwardChanged(characterId);
+  const syncChar = await rt.anyOwnedCharacterId(accountId);
+  if (syncChar !== null) customAwardChanged(syncChar);
   json(ctx.res, 200, { ok: true });
 }
 
-/** POST /api/custom-awards/reject { character, award }: permanent. */
+/** POST /api/custom-awards/reject { award }: permanent. */
 async function rejectHandler(ctx: Ctx): Promise<void> {
   const rt = await useRuntime();
   if (!rt.enabled()) {
@@ -159,28 +242,45 @@ async function rejectHandler(ctx: Ctx): Promise<void> {
     json(ctx.res, 400, INVALID_INPUT);
     return;
   }
-  const characterId = await ownedCharacterId(ctx, rt, body.character);
-  if (characterId === null) return;
-  const ok = await rt.store.reject(characterId, awardId);
+  const accountId = ctxAccountId(ctx);
+  const ok = await rt.store.reject(accountId, awardId);
   if (!ok) return json(ctx.res, 404, NOT_FOUND);
-  customAwardChanged(characterId);
+  const syncChar = await rt.anyOwnedCharacterId(accountId);
+  if (syncChar !== null) customAwardChanged(syncChar);
   json(ctx.res, 200, { ok: true });
 }
 
 const readAccount = requireAccount({ scope: 'read' });
 const activeAccount = requireAccount({ scope: 'active' });
 
-/** GET /api/custom-award-templates?character=<id>: templates this giver authored. */
+/** GET /api/custom-award-templates: templates owned by this account. */
 async function listTemplatesHandler(ctx: Ctx): Promise<void> {
   const rt = await useRuntime();
   if (!rt.enabled()) {
     json(ctx.res, 200, { enabled: false, templates: [] });
     return;
   }
-  const raw = ctx.query.character;
-  const characterId = await ownedCharacterId(ctx, rt, Array.isArray(raw) ? raw[0] : raw);
-  if (characterId === null) return;
-  json(ctx.res, 200, { enabled: true, templates: await rt.templates.listFor(characterId) });
+  const accountId = ctxAccountId(ctx);
+  const templates = (await rt.templates.listForAccount(accountId)).map(templateRowJson);
+  json(ctx.res, 200, { enabled: true, templates });
+}
+
+/** GET /api/custom-award-templates/catalog: public paginated realm catalog. */
+async function catalogTemplatesHandler(ctx: Ctx): Promise<void> {
+  const rt = await useRuntime();
+  if (!rt.enabled()) {
+    json(ctx.res, 200, { enabled: false, entries: [] });
+    return;
+  }
+  const rawLimit = ctx.query.limit;
+  const rawOffset = ctx.query.offset;
+  const limit = positiveInt(Array.isArray(rawLimit) ? rawLimit[0] : rawLimit) ?? 50;
+  const offset = nonNegativeInt(Array.isArray(rawOffset) ? rawOffset[0] : rawOffset);
+  const entries = await readCustomAwardCatalog(rt.templates, limit, offset);
+  json(ctx.res, 200, {
+    enabled: true,
+    entries: entries.map(catalogRowJson),
+  });
 }
 
 /** POST /api/custom-award-templates { character, title, description } */
@@ -189,21 +289,73 @@ async function createTemplateHandler(ctx: Ctx): Promise<void> {
   const rules = rt.achievementRules();
   if (!rt.enabled() || !rules) return json(ctx.res, 404, NOT_FOUND);
   const body = (ctx.body ?? {}) as Record<string, unknown>;
-  const characterId = await ownedCharacterId(ctx, rt, body.character);
+  const characterId = await resolveActorCharacterId(ctx, rt, body.character);
   if (characterId === null) return;
   const draft = draftCustomAwardTemplate(String(body.title ?? ''), String(body.description ?? ''), rules);
   if (!draft.ok) return json(ctx.res, 400, INVALID_INPUT);
+  const isPublic = body.is_public === true || body.isPublic === true;
+  const maxGrants = normalizeTemplateMaxGrants(
+    body.max_grants ?? body.maxGrants,
+    rules.maxGrantsPerTemplateCeiling,
+  );
   const outcome = await rt.templates.create(
     characterId,
     draft.title,
     draft.titleKey,
     draft.description,
+    isPublic,
+    maxGrants,
     rules.maxTemplatesPerOwner,
   );
   if (outcome === 'duplicate')
     return json(ctx.res, 409, { error: 'duplicate template', code: 'custom_award.template_duplicate' });
   if (outcome === 'capped')
     return json(ctx.res, 409, { error: 'template cap', code: 'custom_award.template_cap' });
+  bustCustomAwardCatalog();
+  json(ctx.res, 200, { ok: true });
+}
+
+/** PATCH /api/custom-award-templates { character, template, is_public?, max_grants? } */
+async function patchTemplateHandler(ctx: Ctx): Promise<void> {
+  const rt = await useRuntime();
+  const rules = rt.achievementRules();
+  if (!rt.enabled() || !rules) return json(ctx.res, 404, NOT_FOUND);
+  const body = (ctx.body ?? {}) as Record<string, unknown>;
+  const templateId = positiveInt(body.template);
+  if (templateId === null) return json(ctx.res, 400, INVALID_INPUT);
+  const fields: {
+    isPublic?: boolean | null;
+    maxGrants?: number | null;
+    title?: string;
+    description?: string;
+  } = {};
+  if (body.is_public !== undefined) fields.isPublic = body.is_public === true;
+  else if (body.isPublic !== undefined) fields.isPublic = body.isPublic === true;
+  if (body.max_grants !== undefined || body.maxGrants !== undefined) {
+    fields.maxGrants = normalizeTemplateMaxGrants(
+      body.max_grants ?? body.maxGrants,
+      rules.maxGrantsPerTemplateCeiling,
+    );
+  }
+  if (body.description !== undefined) {
+    const description = cleanAwardTemplateText(String(body.description));
+    if (description.length > rules.maxDescriptionLength) return json(ctx.res, 400, INVALID_INPUT);
+    fields.description = description;
+  }
+  if (body.title !== undefined) {
+    const draft = draftCustomAwardTemplate(String(body.title), '', rules);
+    if (!draft.ok) return json(ctx.res, 400, INVALID_INPUT);
+    fields.title = draft.title;
+  }
+  const outcome = await rt.templates.patch(ctxAccountId(ctx), templateId, fields);
+  if (outcome === 'not_found') return json(ctx.res, 404, NOT_FOUND);
+  if (outcome === 'locked')
+    return json(ctx.res, 409, { error: 'locked', code: 'custom_award.template_locked' });
+  if (outcome === 'duplicate')
+    return json(ctx.res, 409, { error: 'duplicate template', code: 'custom_award.template_duplicate' });
+  if (outcome === 'cap_too_low')
+    return json(ctx.res, 409, { error: 'cap too low', code: 'custom_award.template_cap_too_low' });
+  bustCustomAwardCatalog();
   json(ctx.res, 200, { ok: true });
 }
 
@@ -214,35 +366,97 @@ async function deleteTemplateHandler(ctx: Ctx): Promise<void> {
   const body = (ctx.body ?? {}) as Record<string, unknown>;
   const templateId = positiveInt(body.template);
   if (templateId === null) return json(ctx.res, 400, INVALID_INPUT);
-  const characterId = await ownedCharacterId(ctx, rt, body.character);
-  if (characterId === null) return;
-  if (!(await rt.templates.delete(characterId, templateId))) return json(ctx.res, 404, NOT_FOUND);
+  if (!(await rt.templates.delete(ctxAccountId(ctx), templateId))) return json(ctx.res, 404, NOT_FOUND);
+  bustCustomAwardCatalog();
   json(ctx.res, 200, { ok: true });
+}
+
+/** GET /api/custom-awards/activity?since=<awardId>: new awards realm-wide (private realm). */
+async function activityHandler(ctx: Ctx): Promise<void> {
+  const rt = await useRuntime();
+  if (!rt.enabled()) {
+    json(ctx.res, 200, { enabled: false, awards: [] });
+    return;
+  }
+  const raw = ctx.query.since;
+  const since = nonNegativeInt(Array.isArray(raw) ? raw[0] : raw ?? 0);
+  const awards = await rt.store.listRealmActivitySince(since);
+  json(ctx.res, 200, { enabled: true, awards });
+}
+
+/** GET /api/custom-awards/inbox?since=<awardId>: new awards for every owned character. */
+async function inboxHandler(ctx: Ctx): Promise<void> {
+  const rt = await useRuntime();
+  if (!rt.enabled()) {
+    json(ctx.res, 200, { enabled: false, awards: [] });
+    return;
+  }
+  const raw = ctx.query.since;
+  const since = nonNegativeInt(Array.isArray(raw) ? raw[0] : raw ?? 0);
+  const accountId = ctxAccountId(ctx);
+  const awards = await rt.store.listInboxForAccount(accountId, since);
+  json(ctx.res, 200, { enabled: true, awards });
+}
+
+async function grantIssueFromTemplate(
+  rt: CustomAwardsRuntime,
+  rules: NonNullable<ReturnType<CustomAwardsRuntime['achievementRules']>>,
+  accountId: number,
+  characterId: number,
+  giverName: string,
+  templateId: number,
+  templateTitle: string,
+  templateDescription: string,
+  recipient: string,
+): Promise<CustomAwardGrantResult | 'busy' | 'disabled'> {
+  const svc = customAwardsService();
+  if (svc) {
+    return svc.finishGrant(
+      { accountId, characterId, name: giverName },
+      recipient,
+      templateTitle,
+      templateDescription,
+      `ui:${templateId}`,
+      templateId,
+    );
+  }
+  return grantCustomAwardFromTemplate(rt.store, {
+    giverCharacterId: characterId,
+    giverAccountId: accountId,
+    giverName,
+    recipientName: recipient,
+    limits: rules,
+    dailyCap: rules.dailyAwardCap,
+    templateId,
+  });
 }
 
 /** POST /api/custom-awards/issue { character, template, recipient } */
 async function issueTemplateHandler(ctx: Ctx): Promise<void> {
   const rt = await useRuntime();
   const rules = rt.achievementRules();
-  const svc = customAwardsService();
-  if (!rt.enabled() || !rules || !svc) return json(ctx.res, 404, NOT_FOUND);
+  if (!rt.enabled() || !rules) return json(ctx.res, 404, NOT_FOUND);
   const body = (ctx.body ?? {}) as Record<string, unknown>;
   const templateId = positiveInt(body.template);
   const recipient = typeof body.recipient === 'string' ? body.recipient.trim() : '';
   if (templateId === null || !recipient) return json(ctx.res, 400, INVALID_INPUT);
   const accountId = ctxAccountId(ctx);
-  const characterId = await ownedCharacterId(ctx, rt, body.character);
+  const characterId = await resolveActorCharacterId(ctx, rt, body.character);
   if (characterId === null) return;
-  const row = await getCharacter(accountId, characterId);
-  if (!row) return json(ctx.res, 404, NOT_FOUND);
-  const template = await rt.templates.get(characterId, templateId);
+  const giverName = await rt.giverNameForIssue(accountId, characterId);
+  if (!giverName) return json(ctx.res, 404, NOT_FOUND);
+  const template = await rt.templates.get(ctxAccountId(ctx), templateId);
   if (!template) return json(ctx.res, 404, NOT_FOUND);
-  const result = await svc.finishGrant(
-    { accountId, characterId, name: row.name },
-    recipient,
+  const result = await grantIssueFromTemplate(
+    rt,
+    rules,
+    accountId,
+    characterId,
+    giverName,
+    templateId,
     template.title,
     template.description,
-    `ui:${templateId}`,
+    recipient,
   );
   if (result === 'busy') return json(ctx.res, 429, { error: 'busy', code: 'custom_award.busy' });
   if (result === 'disabled') return json(ctx.res, 404, NOT_FOUND);
@@ -256,9 +470,12 @@ async function issueTemplateHandler(ctx: Ctx): Promise<void> {
             ? 'custom_award.duplicate'
             : result.kind === 'capped'
               ? 'custom_award.daily_cap'
-              : 'deeds.invalid_input';
+              : result.kind === 'exhausted'
+                ? 'custom_award.exhausted'
+                : 'deeds.invalid_input';
     return json(ctx.res, 409, { ok: false, code });
   }
+  bustCustomAwardCatalog();
   customAwardChanged(result.recipientCharacterId);
   json(ctx.res, 200, { ok: true });
 }
@@ -307,6 +524,12 @@ export const routes: RouteDef[] = [
     handler: listTemplatesHandler,
   },
   {
+    method: 'GET',
+    path: '/api/custom-award-templates/catalog',
+    surface: 'api',
+    handler: catalogTemplatesHandler,
+  },
+  {
     method: 'POST',
     path: '/api/custom-award-templates',
     surface: 'api',
@@ -314,11 +537,39 @@ export const routes: RouteDef[] = [
     handler: createTemplateHandler,
   },
   {
+    method: 'PATCH',
+    path: '/api/custom-award-templates',
+    surface: 'api',
+    middleware: [activeAccount, withBody()],
+    handler: patchTemplateHandler,
+  },
+  {
     method: 'DELETE',
     path: '/api/custom-award-templates',
     surface: 'api',
     middleware: [activeAccount, withBody()],
     handler: deleteTemplateHandler,
+  },
+  {
+    method: 'GET',
+    path: '/api/custom-awards/inbox',
+    surface: 'api',
+    middleware: [readAccount],
+    handler: inboxHandler,
+  },
+  {
+    method: 'GET',
+    path: '/api/custom-awards/activity',
+    surface: 'api',
+    middleware: [readAccount],
+    handler: activityHandler,
+  },
+  {
+    method: 'GET',
+    path: '/api/custom-award-recipients',
+    surface: 'api',
+    middleware: [readAccount],
+    handler: listRecipientsHandler,
   },
   {
     method: 'POST',

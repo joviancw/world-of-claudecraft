@@ -14,6 +14,7 @@ import { markDialogRoot } from './dialog_root';
 import { esc } from './esc';
 import { t } from './i18n';
 import { svgIcon } from './ui_icons';
+import { privateRealmWeekendAdvertised } from './private_realm_weekend_ui';
 import {
   buildWeeklyQuestDialog,
   buildWeeklyQuestsView,
@@ -105,8 +106,12 @@ export class WeeklyQuestsWindow {
     const world = this.deps.world();
     const view = buildWeeklyQuestsView(world, Date.now());
     markDialogRoot(root, { labelledBy: 'weekly-quests-title' });
+    const maySwap =
+      privateRealmWeekendAdvertised() && world.weeklyQuest?.state === 'active';
     const dialog =
-      this.dialogQuestId && WEEKLY_QUESTS_BY_ID[this.dialogQuestId] && !world.weeklyQuest
+      this.dialogQuestId &&
+      WEEKLY_QUESTS_BY_ID[this.dialogQuestId] &&
+      (!world.weeklyQuest || maySwap)
         ? buildWeeklyQuestDialog(
             WEEKLY_QUESTS_BY_ID[this.dialogQuestId],
             world.player.level,

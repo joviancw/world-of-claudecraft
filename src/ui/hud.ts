@@ -14263,7 +14263,30 @@ export class Hud {
 
   /** Realm-wide custom award unlock (log line from the server). */
   celebrateCustomAwardUnlocked(parts: CustomAwardAnnouncementParts): void {
-    this.enqueueCustomAwardReveal(parts);
+    this.enqueueCustomAwardReveal(parts, { playSound: true });
+  }
+
+  /** Awards from the inbox poll while offline or out of chat fan-out range. */
+  /** Realm activity feed (website issue and missed chat announcements). */
+  notifyRealmFriendAward(row: import('../world_api/deeds').CustomAwardInboxRow): void {
+    const selfName = this.sim.player?.name ?? '';
+    const parts = { recipient: row.recipientName, title: row.title, giver: row.giverName };
+    if (row.recipientName === selfName) {
+      this.enqueueCustomAwardReveal(parts, { description: row.description, playSound: true });
+      void this.customAwardsFacetRefresh();
+    } else {
+      this.enqueueCustomAwardReveal(parts, { description: row.description, playSound: true });
+    }
+  }
+
+  deliverCustomAwardInboxRows(rows: readonly import('../world_api/deeds').CustomAwardInboxRow[]): void {
+    for (const row of rows) {
+      this.enqueueCustomAwardReveal(
+        { recipient: row.recipientName, title: row.title, giver: row.giverName },
+        { description: row.description, playSound: true },
+      );
+    }
+    if (rows.length > 0) void this.customAwardsFacetRefresh();
   }
 
   /** Giver feedback after a Deeds template issue (before the chat line may land). */

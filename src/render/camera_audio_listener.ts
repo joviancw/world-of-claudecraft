@@ -30,7 +30,11 @@ interface CameraAudioHost {
 }
 
 /** Listener at the camera, facing `eye` (the avatar eye), plus ambience. */
-export function updateCameraAudioListener(host: object, eye: THREE.Vector3): void {
+export function updateCameraAudioListener(
+  host: object,
+  eye: THREE.Vector3,
+  weatherAudiblePrecip?: () => 'snow' | 'rain' | null,
+): void {
   const h = host as CameraAudioHost;
   const sink = h.audioSink;
   if (!sink) return;
@@ -53,5 +57,7 @@ export function updateCameraAudioListener(host: object, eye: THREE.Vector3): voi
     for (const p of h.riftAmbienceScratch) h.ambientPointsMergedScratch.push(p);
     points = h.ambientPointsMergedScratch;
   }
+  const audible = weatherAudiblePrecip?.();
+  if (audible) amb.precip = audible;
   sink.ambience(amb.biome, amb.inDungeon, amb.precip, amb.nearWater, 0, points, eye);
 }

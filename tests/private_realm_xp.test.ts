@@ -119,4 +119,22 @@ describe('privateRealmRulesFromEnv', () => {
     expect(rules?.dungeons.healthMultiplier).toBe(2);
     expect(warnings).toHaveLength(2);
   });
+
+  it('reads weekend raid lockout and dynamic scale env knobs', () => {
+    expect(
+      privateRealmRulesFromEnv({
+        PRIVATE_REALM: '1',
+        PRIVATE_REALM_RELAX_RAID_LOCKOUTS: '0',
+      })?.dungeons.relaxRaidLockouts,
+    ).toBe(false);
+    expect(
+      privateRealmRulesFromEnv({ PRIVATE_REALM: '1' })?.dungeons.relaxRaidLockouts,
+    ).toBe(true);
+    expect(
+      privateRealmRulesFromEnv({
+        PRIVATE_REALM: '1',
+        PRIVATE_REALM_DUNGEON_DYNAMIC_SCALE: '1',
+      })?.dungeons.dynamicScaleByPlayerCount,
+    ).toBe(true);
+  });
 });

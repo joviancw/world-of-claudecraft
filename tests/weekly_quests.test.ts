@@ -14,6 +14,7 @@ import { ITEMS, NPCS } from '../src/sim/data';
 import { FACTION_IDS, LOW_LEVEL_MAX_STANDING, MAX_STANDING } from '../src/sim/factions';
 import { Sim } from '../src/sim/sim';
 import type { SimEvent } from '../src/sim/types';
+import { resolvePrivateRealmRules } from '../src/sim/private_realm';
 import {
   onBattlegroundMatchForWeeklyQuests,
   onDungeonClearedForWeeklyQuests,
@@ -96,6 +97,29 @@ describe('the emissary', () => {
     sim.chooseWeeklyQuest('wk_raid');
     sim.chooseWeeklyQuest('wk_dungeons');
     expect(meta.weeklyQuest?.questId).toBe('wk_dungeons');
+  });
+
+  it('on a private realm swaps an active charge and resets progress', () => {
+    const sim = new Sim({
+      seed: 7,
+      playerClass: 'warrior',
+      devCommands: true,
+      privateRealm: resolvePrivateRealmRules(),
+    });
+    sim.resetDay = '2026-09-10';
+    sim.chat('/dev weekly');
+    sim.tick();
+    const meta = sim.meta(sim.playerId)!;
+    sim.chooseWeeklyQuest('wk_dungeons');
+    onDungeonClearedForWeeklyQuests(sim.ctx, 'hollow_crypt', [meta]);
+    expect(meta.weeklyQuest?.count).toBe(1);
+    sim.chooseWeeklyQuest('wk_raid');
+    expect(meta.weeklyQuest).toEqual({
+      questId: 'wk_raid',
+      week: 'wk_1',
+      count: 0,
+      state: 'active',
+    });
   });
 
   it('credits dungeon clears, pays once at the count, and ignores raid rooms and repeats', () => {

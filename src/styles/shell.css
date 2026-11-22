@@ -1618,6 +1618,14 @@
   }
   body.commerce-chrome-hidden #btn-charselect-woc-market,
   body.commerce-chrome-hidden #charselect-woc-market,
+  body.commerce-chrome-hidden #mm-wocmarket,
+  body.commerce-chrome-hidden #mobile-wocmarket,
+  body.commerce-chrome-hidden #woc-market-window,
+  body.commerce-chrome-hidden .donate-cta,
+  body.commerce-chrome-hidden .social-link.donate,
+  body.commerce-chrome-hidden #mobile-donate,
+  body.commerce-chrome-hidden a.footer-link[href*='Whitepaper'],
+  body.commerce-chrome-hidden a.footer-link[href*='whitepaper'],
   body.commerce-chrome-hidden #cs-steam-group,
   body.commerce-chrome-hidden #cs-epic-group {
     display: none !important;
@@ -1637,6 +1645,158 @@
     width: 100%;
     margin-top: var(--spacing-sm);
     text-align: left;
+  }
+  .fa-hub-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    width: 100%;
+    margin-top: var(--spacing-sm);
+  }
+  .fa-tab {
+    border: 1px solid var(--color-border-default);
+    background: rgba(0, 0, 0, 0.25);
+    color: var(--color-text-light);
+    font-family: var(--font-heading);
+    font-size: 12px;
+    letter-spacing: 0.4px;
+    padding: 8px 12px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+  .fa-tab[aria-selected='true'] {
+    color: #fff;
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 1px var(--color-primary-dim);
+  }
+  .fa-tab-panel {
+    width: 100%;
+    margin-top: var(--spacing-sm);
+  }
+  .fa-catalog {
+    display: grid;
+    gap: 10px;
+  }
+  .fa-catalog-card {
+    border: 1px solid var(--color-border-default);
+    border-radius: var(--radius-sm);
+    padding: 12px 14px;
+    background: rgba(0, 0, 0, 0.2);
+    text-align: left;
+  }
+  .fa-catalog-title {
+    margin: 0 0 6px;
+    font-family: var(--font-heading);
+    font-size: 16px;
+    color: #fff;
+  }
+  .fa-catalog-desc,
+  .fa-catalog-meta,
+  .fa-catalog-slots {
+    margin: 0 0 4px;
+    font-size: 13px;
+    color: var(--color-text-light);
+  }
+  .fa-authored-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+    align-items: center;
+  }
+  .fa-issue-panel {
+    display: grid;
+    gap: 6px;
+    width: 100%;
+    flex: 1 1 100%;
+  }
+  .fa-authored-head {
+    margin: 0 0 8px;
+    font-family: var(--font-heading);
+    font-size: 14px;
+    color: var(--color-primary);
+  }
+  .fa-create-form {
+    display: grid;
+    gap: 8px;
+    width: min(480px, 100%);
+    margin: 0 auto;
+    text-align: left;
+  }
+  .fa-create-input,
+  .fa-create-select,
+  .custom-award-field-control {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-border-default);
+    background: rgba(0, 0, 0, 0.25);
+    color: #fff;
+  }
+  .custom-award-field {
+    display: grid;
+    gap: 4px;
+  }
+  .custom-award-field-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: #e8dfc8;
+    letter-spacing: 0.02em;
+  }
+  .custom-award-check-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--color-text-light);
+    cursor: pointer;
+  }
+  .fa-create-form .custom-award-field {
+    margin-bottom: 4px;
+  }
+  .fa-mine-list {
+    display: grid;
+    gap: 8px;
+    text-align: left;
+  }
+  .fa-mine-row {
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    background: rgba(255, 255, 255, 0.04);
+    color: #e8dcc0;
+    font-size: 13px;
+  }
+  .fa-mine-date {
+    display: block;
+    color: var(--color-text-muted, #b9ac82);
+    font-size: 12px;
+    margin-top: 2px;
+  }
+  .fa-inbox-toast {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    z-index: 40;
+    max-width: min(360px, calc(100vw - 32px));
+    padding: 12px 14px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-primary);
+    background: rgba(8, 6, 4, 0.94);
+    color: #fff;
+    font-size: 13px;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  }
+  .fa-inbox-toast-btn {
+    margin-left: 10px;
+    border: none;
+    background: transparent;
+    color: var(--color-primary);
+    cursor: pointer;
+    font: inherit;
+    text-decoration: underline;
   }
   .fa-loading,
   .fa-empty,

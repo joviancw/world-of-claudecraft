@@ -2,7 +2,7 @@
 
 import { type TranslationKey, t } from '../../i18n';
 
-export const CUSTOM_AWARD_REVEAL_MS = 5000;
+export const CUSTOM_AWARD_REVEAL_MS = 6200;
 export const CUSTOM_AWARD_REVEAL_GAP_MS = 250;
 export const CUSTOM_AWARD_REVEAL_DEDUPE_MS = 6000;
 
@@ -68,6 +68,11 @@ export function paintCustomAwardRevealCard(
     sparks.appendChild(spark);
   }
 
+  const crestWrap = document.createElement('div');
+  crestWrap.className = 'custom-award-reveal__crest-wrap';
+  const ring = document.createElement('div');
+  ring.className = 'custom-award-reveal__ring';
+  ring.setAttribute('aria-hidden', 'true');
   const crest = document.createElement('img');
   crest.className = 'custom-award-reveal__crest';
   crest.src = CUSTOM_AWARD_CREST_ART;
@@ -75,24 +80,35 @@ export function paintCustomAwardRevealCard(
   crest.width = crestSize;
   crest.height = crestSize;
   crest.decoding = 'async';
+  crestWrap.append(ring, crest);
 
+  const eyebrowKey = payload.isRecipient
+    ? ('hudChrome.customAward.revealEyebrow' as TranslationKey)
+    : ('hudChrome.customAward.revealSpectatorEyebrow' as TranslationKey);
   const eyebrow = document.createElement('p');
   eyebrow.className = 'custom-award-reveal__eyebrow';
-  eyebrow.textContent = t('hudChrome.customAward.revealEyebrow' as TranslationKey);
+  eyebrow.textContent = t(eyebrowKey);
+
+  const hero = document.createElement('p');
+  hero.className = 'custom-award-reveal__hero';
+  hero.textContent = payload.recipient;
 
   const title = document.createElement('h2');
   title.className = 'custom-award-reveal__title';
   title.textContent = payload.title;
 
-  const recipient = document.createElement('p');
-  recipient.className = 'custom-award-reveal__recipient';
-  recipient.textContent = t('hudChrome.customAward.revealRecipient', { name: payload.recipient });
-
   const giver = document.createElement('p');
   giver.className = 'custom-award-reveal__giver';
   giver.textContent = t('hudChrome.customAward.revealGiver', { name: payload.giver });
 
-  card.append(glow, sparks, crest, eyebrow, title, recipient, giver);
+  if (payload.isRecipient) {
+    const blurb = document.createElement('p');
+    blurb.className = 'custom-award-reveal__recipient';
+    blurb.textContent = t('hudChrome.customAward.revealSelfBlurb' as TranslationKey);
+    card.append(glow, sparks, crestWrap, eyebrow, title, hero, blurb, giver);
+  } else {
+    card.append(glow, sparks, crestWrap, eyebrow, hero, title, giver);
+  }
   if (description) {
     const desc = document.createElement('p');
     desc.className = 'custom-award-reveal__description';

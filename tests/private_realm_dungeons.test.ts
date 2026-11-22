@@ -46,6 +46,16 @@ describe('private-realm raid size gates', () => {
     },
   );
 
+  it('privateRealmGroupScale uses the 9-player table when dynamic scaling is on', () => {
+    const dynamic = resolvePrivateRealmRules({
+      dungeons: { dynamicScaleByPlayerCount: true },
+    });
+    expect(privateRealmGroupScale(dynamic, true, 9, PARTY_MAX, false)).toEqual({
+      hp: 1.7,
+      dmg: 1.2,
+    });
+  });
+
   it('privateRealmGroupScale stays off for a five-player party', () => {
     expect(privateRealmGroupScale(rules, false, 5, PARTY_MAX, false)).toBeNull();
   });

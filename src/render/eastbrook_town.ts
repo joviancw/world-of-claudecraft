@@ -245,7 +245,7 @@ export interface EastbrookTownView {
    * middle of a live session. Either way the plaque has to catch up without a
    * reload, so the name is a texture this can swap.
    */
-  setRealmBuilderHonouree(name: string): void;
+  setRealmBuilderHonouree(lines: import('../ui/realm_builder_plate').RealmBuilderPlateLines): void;
 }
 
 export interface EastbrookTownDrawStats {
@@ -1422,8 +1422,8 @@ function buildFromTemplates(
     prepareSceneryDetailRoot(root);
   return {
     group,
-    setRealmBuilderHonouree(name: string): void {
-      monumentFx.setHonouree(name);
+    setRealmBuilderHonouree(lines: import('../ui/realm_builder_plate').RealmBuilderPlateLines): void {
+      monumentFx.setHonouree(lines);
     },
     setRevealGate(gate: RevealGateCore | null): void {
       revealGate = gate;

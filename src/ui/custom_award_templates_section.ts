@@ -5,6 +5,7 @@ import {
   applyTemplateDeleted,
   customAwardTemplatesSectionModel,
 } from './custom_award_templates_view';
+import { buildRecipientPicker, labeledControl, labeledInput } from './custom_award_form_fields';
 import { t } from './i18n';
 
 export const CUSTOM_AWARD_TEMPLATES_SLOT_CLASS = 'deeds-custom-award-templates';
@@ -17,12 +18,17 @@ export class CustomAwardTemplatesSection {
   private slot: Element | null = null;
   private fetchSeq = 0;
   private issuingId: number | null = null;
+  private editingId: number | null = null;
   private sendingId: number | null = null;
   private recipientById = new Map<number, string>();
   private createOpen = false;
   private draftTitle = '';
   private draftDescription = '';
+  private draftIsPublic = false;
+  private draftMaxGrants = '';
   private statusKey: StatusKey | null = null;
+  private issueRecipientNames: string[] = [];
+  private recipientNamesSeq = 0;
 
   constructor(
     private readonly source: () => CustomAwardTemplatesSource | null,
@@ -35,12 +41,17 @@ export class CustomAwardTemplatesSection {
     const seq = ++this.fetchSeq;
     this.list = null;
     this.issuingId = null;
+    this.editingId = null;
     this.sendingId = null;
     this.recipientById.clear();
     this.createOpen = false;
     this.draftTitle = '';
     this.draftDescription = '';
+    this.draftIsPublic = false;
+    this.draftMaxGrants = '';
     this.statusKey = null;
+    this.issueRecipientNames = [];
+    this.recipientNamesSeq++;
     this.paint();
     if (!src) return;
     void src.list().then((list) => {
@@ -64,6 +75,7 @@ export class CustomAwardTemplatesSection {
       this.issuingId,
       this.createOpen,
       this.sendingId,
+      this.editingId,
     );
     if (model.state === 'absent') return;
     const doc = slot.ownerDocument;
@@ -116,20 +128,37 @@ export class CustomAwardTemplatesSection {
     }
     const title = doc.createElement('input');
     title.type = 'text';
-    title.className = 'deeds-custom-award-template-input';
+    title.className = 'deeds-custom-award-template-input custom-award-field-control';
     title.value = this.draftTitle;
-    title.setAttribute('aria-label', t('hudChrome.customAward.templatesTitleField'));
     title.setAttribute('placeholder', t('hudChrome.customAward.templatesTitlePlaceholder'));
     title.addEventListener('input', () => {
       this.draftTitle = title.value;
     });
     const desc = doc.createElement('textarea');
-    desc.className = 'deeds-custom-award-template-input deeds-custom-award-template-desc';
+    desc.className =
+      'deeds-custom-award-template-input deeds-custom-award-template-desc custom-award-field-control';
     desc.value = this.draftDescription;
-    desc.setAttribute('aria-label', t('hudChrome.customAward.templatesDescField'));
     desc.setAttribute('placeholder', t('hudChrome.customAward.templatesDescPlaceholder'));
     desc.addEventListener('input', () => {
       this.draftDescription = desc.value;
+    });
+    const pubRow = doc.createElement('label');
+    pubRow.className = 'custom-award-check-row';
+    const pubBox = doc.createElement('input');
+    pubBox.type = 'checkbox';
+    pubBox.checked = this.draftIsPublic;
+    pubBox.addEventListener('change', () => {
+      this.draftIsPublic = pubBox.checked;
+    });
+    pubRow.append(pubBox, doc.createTextNode(` ${t('hudChrome.customAward.templatesPublicLabel')}`));
+    const max = doc.createElement('input');
+    max.type = 'number';
+    max.min = '1';
+    max.className = 'deeds-custom-award-template-input custom-award-field-control';
+    max.value = this.draftMaxGrants;
+    max.setAttribute('placeholder', t('hudChrome.customAward.templatesMaxEarnersLabel'));
+    max.addEventListener('input', () => {
+      this.draftMaxGrants = max.value;
     });
     const actions = doc.createElement('div');
     actions.className = 'deed-custom-award-actions';
@@ -143,7 +172,13 @@ export class CustomAwardTemplatesSection {
         this.paint();
       }),
     );
-    wrap.append(title, desc, actions);
+    wrap.append(
+      labeledInput(doc, 'hudChrome.customAward.templatesTitleField', title),
+      labeledInput(doc, 'hudChrome.customAward.templatesDescField', desc),
+      labeledInput(doc, 'hudChrome.customAward.templatesMaxEarnersLabel', max),
+      labeledControl(doc, 'hudChrome.customAward.templatesTogglePublic', pubRow),
+      actions,
+    );
     return wrap;
   }
 
@@ -164,31 +199,42 @@ export class CustomAwardTemplatesSection {
       desc.textContent = row.description;
       el.append(desc);
     }
+    const meta = doc.createElement('div');
+    meta.className = 'deeds-custom-award-template-meta';
+    if (row.maxGrants !== null && row.maxGrants > 0) {
+      meta.textContent = t('hudChrome.customAward.templatesGrantsLine', {
+        used: String(row.grantsUsed),
+        max: String(row.maxGrants),
+      });
+    } else {
+      meta.textContent = t('hudChrome.customAward.templatesGrantsUnlimited', {
+        used: String(row.grantsUsed),
+      });
+    }
+    el.append(meta);
+    if (row.exhausted) {
+      const warn = doc.createElement('div');
+      warn.className = 'deeds-empty';
+      warn.textContent = t('hudChrome.customAward.templatesExhaustedHint');
+      el.append(warn);
+    }
     const actions = doc.createElement('div');
     actions.className = 'deed-custom-award-actions';
     if (row.issuing) {
-      const recipient = doc.createElement('input');
-      recipient.type = 'text';
-      recipient.className = 'deeds-custom-award-template-input';
-      recipient.value = this.recipientById.get(row.id) ?? '';
-      recipient.setAttribute('aria-label', t('hudChrome.customAward.templatesRecipientField'));
-      recipient.setAttribute(
-        'placeholder',
-        t('hudChrome.customAward.templatesRecipientPlaceholder'),
-      );
-      recipient.addEventListener('input', () => {
-        this.recipientById.set(row.id, recipient.value);
-      });
+      const picker = buildRecipientPicker(doc, this.issueRecipientNames);
       const send = this.chip(
         doc,
         row.sending
           ? 'hudChrome.customAward.templatesSending'
           : 'hudChrome.customAward.templatesSend',
-        () => this.issue(row.id),
+        () => {
+          this.recipientById.set(row.id, picker.value());
+          void this.issue(row.id);
+        },
       );
       send.disabled = row.sending;
       actions.append(
-        recipient,
+        picker.root,
         send,
         this.chip(doc, 'hudChrome.customAward.templatesCancelIssue', () => {
           if (this.sendingId !== null) return;
@@ -198,11 +244,66 @@ export class CustomAwardTemplatesSection {
           this.paint();
         }),
       );
-    } else {
+    } else if (row.editing) {
+      const eTitle = doc.createElement('input');
+      eTitle.type = 'text';
+      eTitle.className = 'deeds-custom-award-template-input custom-award-field-control';
+      eTitle.value = row.title;
+      eTitle.disabled = row.grantsUsed > 0;
+      const eDesc = doc.createElement('textarea');
+      eDesc.className =
+        'deeds-custom-award-template-input deeds-custom-award-template-desc custom-award-field-control';
+      eDesc.value = row.description;
+      const eMax = doc.createElement('input');
+      eMax.type = 'number';
+      eMax.min = '1';
+      eMax.className = 'deeds-custom-award-template-input custom-award-field-control';
+      eMax.value = row.maxGrants !== null ? String(row.maxGrants) : '';
+      const ePub = doc.createElement('input');
+      ePub.type = 'checkbox';
+      ePub.checked = row.isPublic;
+      const ePubWrap = doc.createElement('label');
+      ePubWrap.className = 'custom-award-check-row';
+      ePubWrap.append(ePub, doc.createTextNode(` ${t('hudChrome.customAward.templatesPublicLabel')}`));
       actions.append(
+        labeledInput(doc, 'hudChrome.customAward.templatesTitleField', eTitle),
+        labeledInput(doc, 'hudChrome.customAward.templatesDescField', eDesc),
+        labeledInput(doc, 'hudChrome.customAward.templatesMaxEarnersLabel', eMax),
+        labeledControl(doc, 'hudChrome.customAward.templatesTogglePublic', ePubWrap),
+        this.chip(doc, 'hudChrome.customAward.templatesSaveEdit', () => this.saveEdit(row.id, eTitle, eDesc, ePub, eMax)),
+        this.chip(doc, 'hudChrome.customAward.templatesCancelEdit', () => {
+          this.editingId = null;
+          this.paint();
+        }),
+      );
+    } else {
+      const pub = this.chip(doc, 'hudChrome.customAward.templatesTogglePublic', () => {
+        const src = this.source();
+        if (!src) return;
+        void src.patch(row.id, { isPublic: !row.isPublic }).then((outcome) => {
+          if (outcome === 'ok') {
+            void src.list().then((fresh) => {
+              if (fresh) this.list = fresh;
+              this.paint();
+            });
+          }
+        });
+      });
+      pub.setAttribute('aria-pressed', String(row.isPublic));
+      actions.append(
+        pub,
+        this.chip(doc, 'hudChrome.customAward.templatesEdit', () => {
+          this.editingId = row.id;
+          this.issuingId = null;
+          this.paint();
+        }),
         this.chip(doc, 'hudChrome.customAward.templatesIssue', () => {
           this.issuingId = row.id;
+          this.editingId = null;
           this.statusKey = null;
+          this.issueRecipientNames = [];
+          this.recipientNamesSeq++;
+          this.loadIssueRecipientNames();
           this.paint();
         }),
         this.chip(doc, 'hudChrome.customAward.templatesDelete', () => this.deleteTemplate(row.id)),
@@ -212,6 +313,17 @@ export class CustomAwardTemplatesSection {
     return el;
   }
 
+  private loadIssueRecipientNames(): void {
+    const src = this.source();
+    if (!src || this.issuingId === null) return;
+    const seq = this.recipientNamesSeq;
+    void src.listRecipientNames().then((names) => {
+      if (seq !== this.recipientNamesSeq) return;
+      this.issueRecipientNames = names ? [...names] : [];
+      this.paint();
+    });
+  }
+
   private chip(doc: Document, labelKey: StatusKey, onClick: () => void): HTMLButtonElement {
     const b = doc.createElement('button');
     b.type = 'button';
@@ -219,6 +331,41 @@ export class CustomAwardTemplatesSection {
     b.textContent = t(labelKey);
     b.addEventListener('click', onClick);
     return b;
+  }
+
+  private saveEdit(
+    id: number,
+    titleEl: HTMLInputElement,
+    descEl: HTMLTextAreaElement,
+    pubEl: HTMLInputElement,
+    maxEl: HTMLInputElement,
+  ): void {
+    const src = this.source();
+    if (!src) return;
+    const row = this.list?.find((t) => t.id === id);
+    const maxParsed = maxEl.value.trim() === '' ? null : Number(maxEl.value);
+    const patch: import('../world_api/deeds').CustomAwardTemplatePatchOptions = {
+      description: descEl.value.trim(),
+      isPublic: pubEl.checked,
+      maxGrants: maxParsed !== null && Number.isFinite(maxParsed) && maxParsed > 0 ? Math.floor(maxParsed) : null,
+    };
+    if (row && row.grantsUsed === 0) patch.title = titleEl.value.trim();
+    void src.patch(id, patch).then((outcome) => {
+      if (outcome === 'ok') {
+        this.editingId = null;
+        this.statusKey = null;
+        void src.list().then((fresh) => {
+          if (fresh) this.list = fresh;
+          this.paint();
+        });
+        return;
+      }
+      this.statusKey =
+        outcome === 'locked'
+          ? 'hudChrome.customAward.templatesTitleLocked'
+          : 'hudChrome.customAward.actionFailed';
+      this.paint();
+    });
   }
 
   private saveTemplate(): void {
@@ -231,7 +378,16 @@ export class CustomAwardTemplatesSection {
       this.paint();
       return;
     }
-    void src.create(title, description).then((outcome) => {
+    const maxRaw = this.draftMaxGrants.trim();
+    const maxParsed = maxRaw === '' ? Number.NaN : Number(maxRaw);
+    const maxGrants =
+      Number.isFinite(maxParsed) && maxParsed > 0 ? Math.floor(maxParsed) : null;
+    void src
+      .create(title, description, {
+        isPublic: this.draftIsPublic,
+        maxGrants,
+      })
+      .then((outcome) => {
       this.statusKey = createStatus(outcome);
       if (outcome === 'ok') {
         this.createOpen = false;
@@ -306,6 +462,7 @@ function issueStatus(outcome: CustomAwardIssueOutcome): StatusKey | null {
   if (outcome === 'self') return 'hudChrome.customAward.self';
   if (outcome === 'duplicate') return 'hudChrome.customAward.duplicate';
   if (outcome === 'capped') return 'hudChrome.customAward.templatesDailyCap';
+  if (outcome === 'exhausted') return 'hudChrome.customAward.exhausted';
   if (outcome === 'busy') return 'hudChrome.customAward.actionFailed';
   return 'hudChrome.customAward.actionFailed';
 }

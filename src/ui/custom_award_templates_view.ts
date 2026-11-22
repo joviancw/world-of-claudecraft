@@ -8,7 +8,12 @@ export interface CustomAwardTemplateRowModel {
   id: number;
   title: string;
   description: string;
+  isPublic: boolean;
+  maxGrants: number | null;
+  grantsUsed: number;
+  exhausted: boolean;
   issuing: boolean;
+  editing: boolean;
   sending: boolean;
 }
 
@@ -23,13 +28,19 @@ export function customAwardTemplatesSectionModel(
   issuingId: number | null,
   createOpen: boolean,
   sendingId: number | null = null,
+  editingId: number | null = null,
 ): CustomAwardTemplatesSectionModel {
   if (list === null) return { state: 'absent', rows: [], createOpen: false };
   const rows = list.map((t) => ({
     id: t.id,
     title: t.title,
     description: t.description,
+    isPublic: t.isPublic,
+    maxGrants: t.maxGrants,
+    grantsUsed: t.grantsUsed,
+    exhausted: t.exhausted,
     issuing: issuingId === t.id,
+    editing: editingId === t.id,
     sending: sendingId === t.id,
   }));
   return {

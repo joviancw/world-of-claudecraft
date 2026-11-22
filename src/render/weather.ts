@@ -474,4 +474,10 @@ export class Weather {
     }
     this.positionAttribute.needsUpdate = true;
   }
+
+  /** Live precipitation for ambience when particles are on screen. */
+  audiblePrecip(): Precip | null {
+    if (!this.enabled || !this.points.visible || this.intensity <= LIVE_INTENSITY) return null;
+    return this.mode;
+  }
 }

@@ -12,6 +12,7 @@ import { startRealmBuilderRollLoad } from '../src/game/realm_builder_boot';
 import { loadRealmBuilderRoll } from '../src/net/realm_builder_roll';
 import {
   currentRealmBuilder,
+  monumentSpotlightKind,
   pastRealmBuilders,
   REALM_BUILDER_PLACEHOLDER_NAME,
   resetRealmBuilderRoll,
@@ -32,6 +33,24 @@ afterEach(() => {
 });
 
 describe('loadRealmBuilderRoll', () => {
+  it('loads friend-award spotlight metadata', async () => {
+    respond({
+      spotlight: 'friendAward',
+      entries: [
+        {
+          year: 2026,
+          month: 9,
+          name: 'Wren Ashdown',
+          awardTitle: 'Bridge Builder',
+          giverName: 'Isolde Vane',
+        },
+      ],
+    });
+    expect(await loadRealmBuilderRoll(URL)).toBe(true);
+    expect(monumentSpotlightKind()).toBe('friendAward');
+    expect(currentRealmBuilder().awardTitle).toBe('Bridge Builder');
+  });
+
   it('publishes the realm roll and answers the current name', async () => {
     respond({
       realm: 'live',
@@ -42,7 +61,7 @@ describe('loadRealmBuilderRoll', () => {
     });
     // The caller uses this return to re-bake the plaque's gold projection when
     // the town is already built, so it has to be the name, not just a boolean.
-    expect(await loadRealmBuilderRoll(URL)).toBe('Isolde Vane');
+    expect(await loadRealmBuilderRoll(URL)).toBe(true);
     expect(currentRealmBuilder().name).toBe('Isolde Vane');
     expect(pastRealmBuilders().map((honour) => honour.name)).toEqual(['Wren Ashdown']);
   });
@@ -56,7 +75,7 @@ describe('loadRealmBuilderRoll', () => {
         { year: 2026, month: 8, name: '  Wren Ashdown  ' },
       ],
     });
-    expect(await loadRealmBuilderRoll(URL)).toBe('Wren Ashdown');
+    expect(await loadRealmBuilderRoll(URL)).toBe(true);
     expect(pastRealmBuilders()).toEqual([]);
   });
 
@@ -68,7 +87,7 @@ describe('loadRealmBuilderRoll', () => {
     ['a 500', {}, false, 500],
   ])('keeps the placeholder on %s', async (_label, body, ok, status) => {
     respond(body, ok, status);
-    expect(await loadRealmBuilderRoll(URL)).toBeNull();
+    expect(await loadRealmBuilderRoll(URL)).toBe(false);
     expect(currentRealmBuilder().name).toBe(REALM_BUILDER_PLACEHOLDER_NAME);
     expect(pastRealmBuilders()).toEqual([]);
   });
@@ -80,7 +99,7 @@ describe('loadRealmBuilderRoll', () => {
         throw new Error('network down');
       }),
     );
-    await expect(loadRealmBuilderRoll(URL)).resolves.toBeNull();
+    await expect(loadRealmBuilderRoll(URL)).resolves.toBe(false);
   });
 
   it('never throws when the body is not json', async () => {
@@ -94,7 +113,7 @@ describe('loadRealmBuilderRoll', () => {
         },
       })),
     );
-    await expect(loadRealmBuilderRoll(URL)).resolves.toBeNull();
+    await expect(loadRealmBuilderRoll(URL)).resolves.toBe(false);
   });
 
   it('is never started for an offline world, and re-bakes the plate online', async () => {
@@ -117,7 +136,7 @@ describe('loadRealmBuilderRoll', () => {
     // Online: one read, and the current name reaches the plate.
     startRealmBuilderRollLoad(sink, {});
     await vi.waitFor(() =>
-      expect(sink.setRealmBuilderHonouree).toHaveBeenCalledWith('Isolde Vane'),
+      expect(sink.setRealmBuilderHonouree).toHaveBeenCalledWith({ name: 'Isolde Vane' }),
     );
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
@@ -131,7 +150,7 @@ describe('loadRealmBuilderRoll', () => {
         throw new Error('network down');
       }),
     );
-    expect(await loadRealmBuilderRoll(URL)).toBeNull();
+    expect(await loadRealmBuilderRoll(URL)).toBe(false);
     // A dropped connection mid-session must not blank a name off the statue.
     expect(currentRealmBuilder().name).toBe('Isolde Vane');
   });

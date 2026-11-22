@@ -22,11 +22,16 @@ import {
   draftCustomAward,
   parseCustomAwardCommand,
 } from './custom_award_command';
-import { type CustomAwardGrantResult, grantCustomAward } from './custom_award_grant';
+import {
+  type CustomAwardGrantResult,
+  grantCustomAward,
+  grantCustomAwardFromTemplate,
+} from './custom_award_grant';
 import { CustomAwardTitles, type CustomTitleSim } from './custom_award_titles';
 import { type CustomAwardsStore, customAwardsStore } from './custom_awards_db';
 import { logger } from './http/logger';
 import { privateRealmRules } from './private_realm_config';
+import { publishRealmBuilderRoll } from './realm_builder';
 import { REALM } from './realm';
 
 const ANNOUNCE_COLOR = '#ffd100';
@@ -141,22 +146,29 @@ export class CustomAwards<S extends CustomAwardSession> {
     title: string,
     description: string,
     laneKey: string,
+    templateId?: number,
   ): Promise<CustomAwardGrantResult | 'busy' | 'disabled'> {
     const rules = this.rules();
     if (!rules) return 'disabled';
     if (this.inFlight.has(session.accountId)) return 'busy';
     this.inFlight.add(session.accountId);
     try {
-      const result = await grantCustomAward(this.store, {
+      const base = {
         giverCharacterId: session.characterId,
         giverAccountId: session.accountId,
         giverName: session.name,
         recipientName,
-        title,
-        description,
         limits: rules,
         dailyCap: rules.dailyAwardCap,
-      });
+      };
+      const result =
+        templateId !== undefined
+          ? await grantCustomAwardFromTemplate(this.store, { ...base, templateId })
+          : await grantCustomAward(this.store, {
+              ...base,
+              title,
+              description,
+            });
       if (result.kind === 'not_found') {
         this.notice(session, CUSTOM_AWARD_NOTICES.notFound, ERROR_COLOR);
         return result;
@@ -171,6 +183,10 @@ export class CustomAwards<S extends CustomAwardSession> {
       }
       if (result.kind === 'duplicate') {
         this.notice(session, CUSTOM_AWARD_NOTICES.duplicate, ERROR_COLOR);
+        return result;
+      }
+      if (result.kind === 'exhausted') {
+        this.notice(session, CUSTOM_AWARD_NOTICES.exhausted, ERROR_COLOR);
         return result;
       }
       if (result.kind === 'invalid') {
@@ -193,6 +209,7 @@ export class CustomAwards<S extends CustomAwardSession> {
         true,
       );
       for (const listener of this.listeners) listener(result.recipientCharacterId);
+      void publishRealmBuilderRoll();
       return result;
     } catch (err) {
       logger.error({ err, lane: laneKey }, 'custom award failed');
@@ -218,7 +235,11 @@ export class CustomAwards<S extends CustomAwardSession> {
 
   private deliverLog(session: S, text: string, color: string): void {
     const payload = logPayload(text, color);
-    const live = this.broadcast.sessionForCharacter?.(session.characterId) ?? session;
+    const mapped = this.broadcast.sessionForCharacter?.(session.characterId);
+    // REST/issue passes a stub session with no socket; never send on it when a
+    // live-session lookup host is installed (game.ts maps characterId -> WS).
+    const live = mapped ?? (this.broadcast.sessionForCharacter ? null : session);
+    if (!live) return;
     this.broadcast.sendRaw(live, payload);
   }
 }

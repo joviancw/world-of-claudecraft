@@ -29,6 +29,7 @@ export const CUSTOM_AWARD_NOTICES = {
   offensive: 'That achievement contains a word that is not allowed.',
   notFound: 'No character by that name was found on this realm.',
   duplicate: 'That character already has an achievement with that title.',
+  exhausted: 'That achievement has no earn slots left.',
   failed: 'The achievement could not be saved. Try again later.',
 } as const;
 

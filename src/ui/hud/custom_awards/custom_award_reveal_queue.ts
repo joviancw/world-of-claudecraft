@@ -20,7 +20,10 @@ export class CustomAwardRevealQueue {
     return this.live;
   }
 
-  enqueue(payload: CustomAwardRevealPayload, now: number): CustomAwardRevealEnqueueOutcome {
+  enqueue(
+    payload: CustomAwardRevealPayload,
+    now: number,
+  ): CustomAwardRevealEnqueueOutcome {
     const last = this.recent.get(payload.dedupeKey);
     if (last !== undefined && now - last < CUSTOM_AWARD_REVEAL_DEDUPE_MS) return 'deduped';
     this.recent.set(payload.dedupeKey, now);

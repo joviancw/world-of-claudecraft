@@ -5,10 +5,14 @@ import { apiUrl } from '../client_origin';
 import type {
   CustomAwardIssueOutcome,
   CustomAwardTemplateCreateOutcome,
+  CustomAwardTemplatePatchOptions,
+  CustomAwardTemplatePatchOutcome,
   CustomAwardTemplatesSource,
   CustomAwardTemplateView,
 } from '../world_api/deeds';
 import type { CustomAwardsAuth } from './custom_awards_client';
+import { fetchCustomAwardRecipients } from './custom_award_recipients_client';
+import { coerceAwardCount, coerceMaxGrants } from './custom_award_parse';
 
 function asTemplate(raw: unknown): CustomAwardTemplateView | null {
   const r = raw as Record<string, unknown> | null;
@@ -21,10 +25,15 @@ function asTemplate(raw: unknown): CustomAwardTemplateView | null {
   ) {
     return null;
   }
+  const maxGrants = coerceMaxGrants(r.maxGrants ?? r.max_grants);
   return {
     id: r.id,
     title: r.title,
     description: r.description,
+    isPublic: r.isPublic === true || r.is_public === true,
+    maxGrants,
+    grantsUsed: coerceAwardCount(r.grantsUsed ?? r.grants_used),
+    exhausted: r.exhausted === true,
     createdAt: r.createdAt,
   };
 }
@@ -49,6 +58,7 @@ function issueCode(body: Record<string, unknown>): CustomAwardIssueOutcome {
   if (code === 'custom_award.self') return 'self';
   if (code === 'custom_award.duplicate') return 'duplicate';
   if (code === 'custom_award.daily_cap') return 'capped';
+  if (code === 'custom_award.exhausted') return 'exhausted';
   if (code === 'custom_award.busy') return 'busy';
   return 'failed';
 }
@@ -76,29 +86,56 @@ export function customAwardTemplatesClient(
     async list() {
       const a = auth();
       try {
-        const res = await fetchImpl(
-          apiUrl(
-            `/api/custom-award-templates?character=${encodeURIComponent(a.characterId)}`,
-            a.base,
-          ),
-          { headers: authHeaders(a) },
-        );
+        const res = await fetchImpl(apiUrl('/api/custom-award-templates', a.base), {
+          headers: authHeaders(a),
+        });
         if (!res.ok) return null;
         return parseCustomAwardTemplatesBody(await res.json());
       } catch {
         return null;
       }
     },
-    async create(title, description) {
+    async create(title, description, options) {
       const a = auth();
+      const payload: Record<string, unknown> = {
+        character: a.characterId,
+        title,
+        description,
+      };
+      if (options?.isPublic === true) payload.is_public = true;
+      if (options?.maxGrants !== undefined) payload.max_grants = options.maxGrants;
       try {
         const res = await fetchImpl(apiUrl('/api/custom-award-templates', a.base), {
           method: 'POST',
-          headers: authHeaders(a, { character: a.characterId, title, description }),
-          body: JSON.stringify({ character: a.characterId, title, description }),
+          headers: authHeaders(a, payload),
+          body: JSON.stringify(payload),
         });
         const body = (await res.json()) as Record<string, unknown>;
         return createCode(res.status, body);
+      } catch {
+        return 'failed';
+      }
+    },
+    async patch(templateId, options: CustomAwardTemplatePatchOptions) {
+      const a = auth();
+      const payload: Record<string, unknown> = { character: a.characterId, template: templateId };
+      if (options.isPublic !== undefined) payload.is_public = options.isPublic;
+      if (options.maxGrants !== undefined) payload.max_grants = options.maxGrants;
+      if (options.title !== undefined) payload.title = options.title;
+      if (options.description !== undefined) payload.description = options.description;
+      try {
+        const res = await fetchImpl(apiUrl('/api/custom-award-templates', a.base), {
+          method: 'PATCH',
+          headers: authHeaders(a, payload),
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) return 'ok';
+        const body = (await res.json()) as Record<string, unknown>;
+        const code = body.code;
+        if (code === 'custom_award.template_duplicate') return 'duplicate';
+        if (code === 'custom_award.template_locked') return 'locked';
+        if (code === 'custom_award.template_cap_too_low') return 'cap_too_low';
+        return 'failed';
       } catch {
         return 'failed';
       }
@@ -114,6 +151,14 @@ export function customAwardTemplatesClient(
         return res.ok;
       } catch {
         return false;
+      }
+    },
+    async listRecipientNames() {
+      const a = auth();
+      try {
+        return await fetchCustomAwardRecipients(a.base, a.token);
+      } catch {
+        return null;
       }
     },
     async issue(templateId, recipientName) {

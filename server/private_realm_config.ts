@@ -26,6 +26,12 @@ function envFlagOn(env: Env, key: string): boolean {
   return env[key] === '1';
 }
 
+/** Default on for private realms unless explicitly PRIVATE_REALM_RELAX_RAID_LOCKOUTS=0. */
+function relaxRaidLockoutsFromEnv(env: Env): boolean {
+  if (env.PRIVATE_REALM_RELAX_RAID_LOCKOUTS === '0') return false;
+  return true;
+}
+
 function positiveInt(env: Env, key: string, warn: (msg: string) => void): number | undefined {
   const n = positiveNumber(env, key, warn);
   if (n === undefined) return undefined;
@@ -58,9 +64,14 @@ export function privateRealmRulesFromEnv(
       minimumLevel: positiveInt(env, 'PRIVATE_REALM_DUNGEON_MIN_LEVEL', warn),
       healthMultiplier: positiveNumber(env, 'PRIVATE_REALM_DUNGEON_HP', warn),
       damageMultiplier: positiveNumber(env, 'PRIVATE_REALM_DUNGEON_DMG', warn),
+      relaxRaidLockouts: relaxRaidLockoutsFromEnv(env),
+      ...(envFlagOn(env, 'PRIVATE_REALM_DUNGEON_DYNAMIC_SCALE')
+        ? { dynamicScaleByPlayerCount: true as const }
+        : {}),
     }),
     achievements: defined({
       dailyAwardCap: positiveInt(env, 'PRIVATE_REALM_AWARD_DAILY_CAP', warn),
+      maxGrantsPerTemplateCeiling: positiveInt(env, 'PRIVATE_REALM_AWARD_MAX_GRANTS_CEILING', warn),
     }),
   };
   if (envFlagOn(env, 'PRIVATE_REALM_MEMBERSHIP_GEAR')) {

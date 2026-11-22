@@ -4,7 +4,8 @@
 // banners, Steam wishlist links on the shell, outbound GitHub community links,
 // every $WOC / Solana wallet surface (character select, account portal, player card,
 // Claudium, World Market, and Riftwright), account email/2FA tools, the Tools nav,
-// the char-select $WOC Exchange, and Steam / Epic link cards on character select.
+// the char-select $WOC Exchange, Steam / Epic link cards on character select,
+// Ko-fi donate CTAs, and the footer whitepaper link.
 
 import { syncHomepageHeaderReserve } from './homepage_header_reserve';
 
@@ -92,6 +93,23 @@ export function removeEpicShellChrome(
   doc.getElementById('cs-epic-group')?.remove();
 }
 
+/** Donate buttons and the footer whitepaper on a friends realm (idempotent). */
+export function removeDonateAndWhitepaperShellChrome(
+  doc: Document | undefined = globalThis.document,
+): void {
+  if (!doc) return;
+  for (const el of doc.querySelectorAll(
+    '.donate-cta, .social-link.donate, #mobile-donate',
+  )) {
+    el.remove();
+  }
+  for (const el of doc.querySelectorAll<HTMLAnchorElement>(
+    'a.footer-link[href*="Whitepaper"], a.footer-link[href*="whitepaper"]',
+  )) {
+    el.remove();
+  }
+}
+
 export function applyPrivateRealmShellChrome(
   doc: Document | undefined = globalThis.document,
 ): void {
@@ -100,6 +118,7 @@ export function applyPrivateRealmShellChrome(
   removeWocExchangeShellChrome(doc);
   removeSteamShellChrome(doc);
   removeEpicShellChrome(doc);
+  removeDonateAndWhitepaperShellChrome(doc);
 }
 
 export async function syncCommerceChromeFromPrivateRealmAdvert(

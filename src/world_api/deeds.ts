@@ -101,7 +101,32 @@ export interface CustomAwardTemplateView {
   id: number;
   title: string;
   description: string;
+  isPublic: boolean;
+  maxGrants: number | null;
+  grantsUsed: number;
+  exhausted: boolean;
   // Epoch milliseconds.
+  createdAt: number;
+}
+
+export interface CustomAwardCatalogEntry {
+  id: number;
+  title: string;
+  description: string;
+  authorName: string;
+  maxGrants: number | null;
+  grantsUsed: number;
+  exhausted: boolean;
+  createdAt: number;
+}
+
+export interface CustomAwardInboxRow {
+  id: number;
+  title: string;
+  description: string;
+  giverName: string;
+  recipientName: string;
+  recipientCharacterId: number;
   createdAt: number;
 }
 
@@ -112,6 +137,7 @@ export type CustomAwardIssueOutcome =
   | 'self'
   | 'duplicate'
   | 'capped'
+  | 'exhausted'
   | 'busy';
 
 export type CustomAwardTemplateCreateOutcome =
@@ -122,11 +148,40 @@ export type CustomAwardTemplateCreateOutcome =
   | 'capped';
 
 // Templates the self character keeps and issues to other players.
+export interface CustomAwardTemplateCreateOptions {
+  isPublic?: boolean;
+  maxGrants?: number | null;
+}
+
+export type CustomAwardTemplatePatchOutcome =
+  | 'ok'
+  | 'failed'
+  | 'duplicate'
+  | 'locked'
+  | 'cap_too_low';
+
+export interface CustomAwardTemplatePatchOptions {
+  isPublic?: boolean;
+  maxGrants?: number | null;
+  title?: string;
+  description?: string;
+}
+
 export interface CustomAwardTemplatesSource {
   list(): Promise<readonly CustomAwardTemplateView[] | null>;
-  create(title: string, description: string): Promise<CustomAwardTemplateCreateOutcome>;
+  create(
+    title: string,
+    description: string,
+    options?: CustomAwardTemplateCreateOptions,
+  ): Promise<CustomAwardTemplateCreateOutcome>;
+  patch(
+    templateId: number,
+    options: CustomAwardTemplatePatchOptions,
+  ): Promise<CustomAwardTemplatePatchOutcome>;
   delete(templateId: number): Promise<boolean>;
   issue(templateId: number, recipientName: string): Promise<CustomAwardIssueOutcome>;
+  // Every other character on this realm (for the issue picker); null on failure.
+  listRecipientNames(): Promise<readonly string[] | null>;
 }
 
 export interface IWorldDeeds {

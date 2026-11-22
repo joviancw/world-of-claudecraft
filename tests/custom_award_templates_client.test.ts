@@ -10,9 +10,31 @@ describe('parseCustomAwardTemplatesBody', () => {
     expect(
       parseCustomAwardTemplatesBody({
         enabled: true,
-        templates: [{ id: 1, title: 'A', description: '', createdAt: 2 }],
+        templates: [
+          {
+            id: 1,
+            title: 'A',
+            description: '',
+            isPublic: true,
+            maxGrants: 2,
+            grantsUsed: 1,
+            exhausted: false,
+            createdAt: 2,
+          },
+        ],
       }),
-    ).toEqual([{ id: 1, title: 'A', description: '', createdAt: 2 }]);
+    ).toEqual([
+      {
+        id: 1,
+        title: 'A',
+        description: '',
+        isPublic: true,
+        maxGrants: 2,
+        grantsUsed: 1,
+        exhausted: false,
+        createdAt: 2,
+      },
+    ]);
   });
 });
 

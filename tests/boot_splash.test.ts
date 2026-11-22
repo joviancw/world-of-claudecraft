@@ -263,13 +263,31 @@ describe('liftBootSplashWhenReady', () => {
     expect(document.body.classList.contains(BOOT_PENDING_CLASS)).toBe(false);
   });
 
-  it('announces that it owns the splash before waiting', () => {
+  it('announces start screens are ready only after required boot work settles', async () => {
+    mountSplash();
+    const owned = vi.fn();
+    document.addEventListener(BOOT_SPLASH_OWNED_EVENT, owned);
+    const link = addStylesheet({ href: '/assets/main.css' });
+    const localized = deferred();
+    void liftBootSplashWhenReady({ landing: false, localized: localized.promise, fadeMs: 0 });
+    expect(owned).not.toHaveBeenCalled();
+    localized.resolve();
+    link.dispatchEvent(new Event('load'));
+    await vi.waitFor(() => expect(owned).toHaveBeenCalledTimes(1));
+    document.removeEventListener(BOOT_SPLASH_OWNED_EVENT, owned);
+  });
+
+  it('can lift without announcing when start screens are not wired yet', () => {
     mountSplash();
     const owned = vi.fn();
     document.addEventListener(BOOT_SPLASH_OWNED_EVENT, owned);
     addStylesheet({ href: '/assets/main.css' });
-    void liftBootSplashWhenReady({ landing: false, fadeMs: 0 });
-    expect(owned).toHaveBeenCalledTimes(1);
+    void liftBootSplashWhenReady({
+      landing: true,
+      announceStartScreensReady: false,
+      fadeMs: 0,
+    });
+    expect(owned).not.toHaveBeenCalled();
     document.removeEventListener(BOOT_SPLASH_OWNED_EVENT, owned);
   });
 });
@@ -474,8 +492,8 @@ describe('main.ts wiring', () => {
     expect(main).toMatch(
       /liftBootSplashWhenReady\(\{\s*landing: true,\s*localized,\s*fadeMs: loadingCurtainFadeDelayMs\(\)/,
     );
-    expect(main).toMatch(/const localized = ensureLocaleLoaded\(bootLang\)\.then\(/);
-    expect(main).toMatch(/return localized;\s*\}/);
+    expect(main).toMatch(/let localized = ensureLocaleLoaded\(bootLang\)\.then\(/);
+    expect(main).toMatch(/return localized\.then\(\(\) => sessionRestoreReady\);\s*\}/);
   });
 
   it('lifts the splash without the landing probes when the boot skips the start screen', () => {

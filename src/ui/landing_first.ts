@@ -401,6 +401,7 @@ export function runLandingFirst(startGame: () => Promise<unknown>): () => void {
   // fonts; once the landing has painted, the art loads and fades in.
   void liftBootSplashWhenReady({
     landing: true,
+    announceStartScreensReady: false,
     fadeMs: loadingCurtainFadeMs(settings.get('reduceMotion') || osReducedMotion),
   }).then(() => {
     if (disposed) return;
@@ -413,8 +414,8 @@ export function runLandingFirst(startGame: () => Promise<unknown>): () => void {
     });
   });
 
-  // The lift above dispatched BOOT_SPLASH_OWNED_EVENT synchronously; the next one is
-  // main.ts, once its start screens are wired.
+  // The early splash lift does not dispatch BOOT_SPLASH_OWNED_EVENT; main.ts does
+  // once wireStartScreens (and locale reveal / session restore) settled.
   let ready = false;
   let held: HeldAction | null = null;
 
@@ -509,12 +510,19 @@ export function runLandingFirst(startGame: () => Promise<unknown>): () => void {
     const action = held;
     markBusy(null);
     if (!action?.el.isConnected) return;
-    if (action.kind === 'click') {
-      action.el.click();
-    } else {
-      action.el.value = action.value;
-      action.el.dispatchEvent(new Event('change', { bubbles: true }));
-    }
+    const replayHeld = () => {
+      if (!action.el.isConnected) return;
+      if (action.kind === 'click') {
+        action.el.click();
+      } else {
+        action.el.value = action.value;
+        action.el.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    };
+    // Two frames so wireStartScreens' locale reveal (#start-screen visibility) is
+    // painted before login / character select opens (common when logged in and
+    // clicking around while the client boots).
+    requestAnimationFrame(() => requestAnimationFrame(replayHeld));
   };
 
   for (const type of START_EVENTS) {

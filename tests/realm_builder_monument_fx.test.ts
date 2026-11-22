@@ -523,5 +523,5 @@ describe('Realm Builder monument distance LOD', () => {
 });
 
 function realbuilderTexture(name: string): THREE.CanvasTexture {
-  return realmBuilderMonumentFxInternalsForTest.nameTexture(name);
+  return realmBuilderMonumentFxInternalsForTest.nameTexture({ name });
 }

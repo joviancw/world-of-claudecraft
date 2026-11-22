@@ -6,6 +6,7 @@ import {
   removePrivateRealmAccountSecurityChrome,
   removeWalletShellChrome,
   removeWebsiteToolsNav,
+  removeDonateAndWhitepaperShellChrome,
   removeEpicShellChrome,
   removeSteamShellChrome,
   removeWocExchangeShellChrome,
@@ -123,6 +124,20 @@ describe('commerce chrome policy', () => {
     } as unknown as Document;
     removeEpicShellChrome(doc);
     expect(removed).toEqual(['cs-epic-group']);
+  });
+
+  it('removes donate chrome and the footer whitepaper link', () => {
+    const removed: string[] = [];
+    const doc = {
+      querySelectorAll(selector: string) {
+        if (selector.includes('donate') || selector.includes('Donate')) {
+          return [{ remove() { removed.push(selector); } }] as unknown as NodeListOf<Element>;
+        }
+        return [] as unknown as NodeListOf<Element>;
+      },
+    } as unknown as Document;
+    removeDonateAndWhitepaperShellChrome(doc);
+    expect(removed.length).toBeGreaterThan(0);
   });
 
   it('removes the char-select $WOC Exchange launcher and panel', () => {

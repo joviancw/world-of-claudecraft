@@ -1,4 +1,4 @@
-// Pull the realm's Realm Builder of the Month roll into the world at boot.
+// Pull the realm's monument spotlight roll into the world at boot.
 //
 // This sits between main.ts and src/net/realm_builder_roll.ts so main.ts keeps
 // only a call: it is a firewall, not a home for feature wiring.
@@ -16,10 +16,13 @@
 
 import { apiUrl } from '../client_origin';
 import { loadRealmBuilderRoll } from '../net/realm_builder_roll';
+import { currentRealmBuilder } from '../sim/content/realm_builders';
+import type { RealmBuilderPlateLines } from '../ui/realm_builder_plate';
+import { realmBuilderPlateLines } from '../ui/realm_builder_plate';
 
 /** The one thing the roll needs from the renderer once a name lands. */
 export interface RealmBuilderHonoureeSink {
-  setRealmBuilderHonouree(name: string): void;
+  setRealmBuilderHonouree(lines: RealmBuilderPlateLines): void;
 }
 
 /**
@@ -35,7 +38,8 @@ export function startRealmBuilderRollLoad(
   online: object | null,
 ): void {
   if (online === null) return;
-  void loadRealmBuilderRoll(apiUrl('/api/realm-builder')).then((name) => {
-    if (name) sink.setRealmBuilderHonouree(name);
+  void loadRealmBuilderRoll(apiUrl('/api/realm-builder')).then((loaded) => {
+    if (!loaded) return;
+    sink.setRealmBuilderHonouree(realmBuilderPlateLines(currentRealmBuilder()));
   });
 }

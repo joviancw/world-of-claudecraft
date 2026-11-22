@@ -24,6 +24,8 @@ import * as THREE from 'three';
 import { currentRealmBuilder } from '../sim/content/realm_builders';
 import { EASTBROOK_LAYOUT } from '../sim/eastbrook_layout';
 import { displayRealmBuilderName } from '../ui/realm_builder_name';
+import type { RealmBuilderPlateLines } from '../ui/realm_builder_plate';
+import { realmBuilderPlateLines } from '../ui/realm_builder_plate';
 import { loadTexture } from './assets/loader';
 import { registerDeferredPreload } from './assets/preload';
 import { GFX, gfxTierAtLeast, sharedUniforms } from './gfx';
@@ -103,7 +105,8 @@ const BEAM_AXIS = new THREE.Vector3(0, 1, 0);
  * every colour so the gold, the rim and the flicker stay in one place, and a
  * long name shrinks to fit rather than clipping at the panel edge.
  */
-function nameTexture(name: string): THREE.CanvasTexture {
+function nameTexture(lines: RealmBuilderPlateLines): THREE.CanvasTexture {
+  const { name, awardTitle } = lines;
   const canvas = document.createElement('canvas');
   canvas.width = NAME_CANVAS_WIDTH;
   canvas.height = NAME_CANVAS_HEIGHT;
@@ -113,20 +116,48 @@ function nameTexture(name: string): THREE.CanvasTexture {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#ffffff';
-  let size = 160;
   const maxWidth = NAME_CANVAS_WIDTH * 0.9;
-  do {
-    ctx.font = `700 ${size}px ${NAME_FONT_STACK}`;
-    if (ctx.measureText(name).width <= maxWidth) break;
-    size -= 6;
-  } while (size > 40);
-  // A soft bloom baked into the mask: the additive pass alone gives hard,
-  // aliased letter edges at the distance a player reads this from.
-  ctx.shadowColor = '#ffffff';
-  ctx.shadowBlur = 26;
-  ctx.fillText(name, NAME_CANVAS_WIDTH / 2, NAME_CANVAS_HEIGHT / 2, maxWidth);
-  ctx.shadowBlur = 0;
-  ctx.fillText(name, NAME_CANVAS_WIDTH / 2, NAME_CANVAS_HEIGHT / 2, maxWidth);
+  const cx = NAME_CANVAS_WIDTH / 2;
+  const cy = NAME_CANVAS_HEIGHT / 2;
+  const subtitle = awardTitle?.trim();
+  if (subtitle) {
+    let nameSize = 118;
+    do {
+      ctx.font = `700 ${nameSize}px ${NAME_FONT_STACK}`;
+      if (ctx.measureText(name).width <= maxWidth) break;
+      nameSize -= 5;
+    } while (nameSize > 44);
+    let subSize = 72;
+    do {
+      ctx.font = `600 ${subSize}px ${NAME_FONT_STACK}`;
+      if (ctx.measureText(subtitle).width <= maxWidth) break;
+      subSize -= 4;
+    } while (subSize > 32);
+    ctx.shadowColor = '#ffffff';
+    ctx.shadowBlur = 22;
+    ctx.font = `700 ${nameSize}px ${NAME_FONT_STACK}`;
+    ctx.fillText(name, cx, cy - 42, maxWidth);
+    ctx.shadowBlur = 14;
+    ctx.font = `600 ${subSize}px ${NAME_FONT_STACK}`;
+    ctx.fillText(subtitle, cx, cy + 48, maxWidth);
+    ctx.shadowBlur = 0;
+    ctx.font = `700 ${nameSize}px ${NAME_FONT_STACK}`;
+    ctx.fillText(name, cx, cy - 42, maxWidth);
+    ctx.font = `600 ${subSize}px ${NAME_FONT_STACK}`;
+    ctx.fillText(subtitle, cx, cy + 48, maxWidth);
+  } else {
+    let size = 160;
+    do {
+      ctx.font = `700 ${size}px ${NAME_FONT_STACK}`;
+      if (ctx.measureText(name).width <= maxWidth) break;
+      size -= 6;
+    } while (size > 40);
+    ctx.shadowColor = '#ffffff';
+    ctx.shadowBlur = 26;
+    ctx.fillText(name, cx, cy, maxWidth);
+    ctx.shadowBlur = 0;
+    ctx.fillText(name, cx, cy, maxWidth);
+  }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.ClampToEdgeWrapping;
@@ -636,7 +667,7 @@ export interface RealmBuilderMonumentFx {
    * built: the client fetches it while the world loads, and an operator can
    * name somebody at any point in a live session.
    */
-  setHonouree(name: string): void;
+  setHonouree(lines: RealmBuilderPlateLines): void;
   dispose(): void;
 }
 
@@ -668,9 +699,9 @@ function additive(
  */
 export function buildRealmBuilderMonumentFx(
   placement: MonumentPlacement,
-  initialHonoureeName: string = displayRealmBuilderName(currentRealmBuilder()),
+  initialPlate: RealmBuilderPlateLines = realmBuilderPlateLines(currentRealmBuilder()),
 ): RealmBuilderMonumentFx {
-  let honoureeName = initialHonoureeName;
+  let plateLines = initialPlate;
   const group = new THREE.Group();
   group.name = GROUP_NAME;
   const reducedMotion = { value: 0 };
@@ -697,7 +728,7 @@ export function buildRealmBuilderMonumentFx(
   // ---- the two projected names -------------------------------------------
   // Boxed, because setHonouree swaps it: `owned` disposes whatever is current
   // at teardown, not whichever texture happened to be first.
-  const mask = { value: nameTexture(honoureeName) };
+  const mask = { value: nameTexture(plateLines) };
   const panelMaterials: THREE.ShaderMaterial[] = [];
   owned.push({ dispose: () => mask.value.dispose() });
   const panelGeometry = new THREE.PlaneGeometry(holo.panelWidth, holo.panelHeight);
@@ -885,13 +916,19 @@ export function buildRealmBuilderMonumentFx(
 
   return {
     group,
-    setHonouree(name: string): void {
-      if (name === honoureeName || name.trim().length === 0) return;
-      honoureeName = name;
+    setHonouree(lines: RealmBuilderPlateLines): void {
+      if (
+        lines.name === plateLines.name &&
+        (lines.awardTitle ?? '') === (plateLines.awardTitle ?? '') &&
+        lines.name.trim().length > 0
+      ) {
+        return;
+      }
+      plateLines = lines;
       // Re-bake rather than re-place: the name IS a texture, and an operator
       // naming somebody mid-session has to reach a plaque that was built
       // before they did. Both panels share the one mask, so both follow.
-      const next = nameTexture(name);
+      const next = nameTexture(lines);
       for (const material of panelMaterials) material.uniforms.uMask.value = next;
       const previous = mask.value;
       mask.value = next;

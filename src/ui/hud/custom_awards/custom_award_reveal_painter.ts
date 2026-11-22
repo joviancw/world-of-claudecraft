@@ -1,6 +1,7 @@
 // Plays the custom-award reveal overlay: queue, sound, and five-second lifetime.
 
 import { audio } from '../../../game/audio';
+import { burstCustomAwardConfetti } from './custom_award_confetti';
 import { CustomAwardRevealQueue } from './custom_award_reveal_queue';
 import {
   buildCustomAwardRevealRoot,
@@ -26,21 +27,19 @@ export class CustomAwardRevealPainter {
     this.host = host;
   }
 
-  enqueue(
-    payload: Omit<CustomAwardRevealPayload, 'motion' | 'dedupeKey'> & { dedupeKey?: string },
-  ): void {
+  enqueue(payload: Omit<CustomAwardRevealPayload, 'motion' | 'dedupeKey'> & { dedupeKey?: string }): void {
     const full: CustomAwardRevealPayload = {
       ...payload,
       motion: !this.host.reducedMotion(),
-      dedupeKey: payload.dedupeKey ?? `${payload.recipient}\0${payload.title}\0${payload.giver}`,
+      dedupeKey:
+        payload.dedupeKey ??
+        `${payload.recipient}\0${payload.title}\0${payload.giver}`,
     };
     const outcome = this.queue.enqueue(full, performance.now());
     if (outcome === 'show') this.show(full);
   }
 
-  previewRecipient(
-    sample: Omit<CustomAwardRevealPayload, 'motion' | 'playSound' | 'dedupeKey' | 'isRecipient'>,
-  ): void {
+  previewRecipient(sample: Omit<CustomAwardRevealPayload, 'motion' | 'playSound' | 'dedupeKey' | 'isRecipient'>): void {
     this.enqueue({
       ...sample,
       isRecipient: true,
@@ -77,7 +76,14 @@ export class CustomAwardRevealPainter {
     // reflow so the enter animation retriggers on every dequeue
     void root.offsetWidth;
     root.classList.add('custom-award-reveal--visible');
-    if (payload.playSound) audio.achievement();
+    const confettiParent = this.host.mountParent() ?? document.body;
+    burstCustomAwardConfetti(confettiParent, payload.motion);
+    if (payload.playSound) {
+      audio.achievement();
+      if (payload.isRecipient) {
+        window.setTimeout(() => audio.cosmeticUnlock(), 380);
+      }
+    }
     const dwell = payload.motion ? CUSTOM_AWARD_REVEAL_MS : Math.min(3200, CUSTOM_AWARD_REVEAL_MS);
     this.hideTimer = setTimeout(() => {
       root.classList.remove('custom-award-reveal--visible');

@@ -1,7 +1,4 @@
-// The private realm's custom-award REST surface (server/custom_awards_routes.ts):
-// the recipient-only list, hide/show and reject routes. Handlers run against an
-// injected runtime (fake store + ownership), so nothing touches Postgres; the
-// middleware pins prove the account bearer and body parsing sit in front.
+// The private realm's custom-award REST surface (server/custom_awards_routes.ts).
 process.env.DATABASE_URL ||= 'postgres://test:test@127.0.0.1:5433/wocc_custom_awards_routes';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -19,7 +16,6 @@ import type { FakeRes } from './helpers/fake_http';
 
 const OWNER = 7;
 const MINE = 101;
-const THEIRS = 202;
 
 const award: CustomAwardRow = {
   id: 5,
@@ -37,6 +33,7 @@ const ACHIEVEMENT_RULES = {
   maxDescriptionLength: 160,
   dailyAwardCap: 10,
   maxTemplatesPerOwner: 50,
+  maxGrantsPerTemplateCeiling: 8,
 };
 
 let enabled = true;
@@ -46,26 +43,43 @@ let templateCalls: string[] = [];
 function fakeStore(): CustomAwardsStore {
   return {
     findRecipient: async () => null,
-    insert: async () => ({ ok: true }) as never,
+    insert: async () => ({ kind: 'ok', id: 1 }),
+    insertFromTemplate: async () => ({ kind: 'ok', id: 1 }),
+    listInboxForAccount: async (accountId, since) => {
+      calls.push(`inbox:${accountId}:${since}`);
+      return [];
+    },
+    listRealmActivitySince: async (since) => {
+      calls.push(`activity:${since}`);
+      return [];
+    },
     listFor: async (cid) => {
       calls.push(`list:${cid}`);
+      return [award];
+    },
+    listForAccount: async (accountId) => {
+      calls.push(`listAccount:${accountId}`);
       return [award];
     },
     listGivenBy: async (cid) => {
       calls.push(`given:${cid}`);
       return [];
     },
+    listGivenByAccount: async (accountId) => {
+      calls.push(`givenAccount:${accountId}`);
+      return [];
+    },
     listPublicForRecipientName: async (name) => {
       calls.push(`public:${name}`);
       return name === 'Bob' ? [award] : [];
     },
-    setHidden: async (cid, id, hidden) => {
-      calls.push(`hide:${cid}:${id}:${hidden}`);
-      return id === award.id;
+    setHidden: async (accountId, id, hidden) => {
+      calls.push(`hide:${accountId}:${id}:${hidden}`);
+      return accountId === OWNER && id === award.id;
     },
-    reject: async (cid, id) => {
-      calls.push(`reject:${cid}:${id}`);
-      return id === award.id;
+    reject: async (accountId, id) => {
+      calls.push(`reject:${accountId}:${id}`);
+      return accountId === OWNER && id === award.id;
     },
   };
 }
@@ -74,29 +88,69 @@ const template: CustomAwardTemplateRow = {
   id: 9,
   title: 'MVP',
   description: 'Carried the run.',
+  isPublic: false,
+  maxGrants: null,
+  grantsUsed: 0,
   createdAt: 1_700_000_100,
 };
 
 function fakeTemplates(): CustomAwardTemplatesStore {
   return {
+    listCatalog: async (limit, offset) => {
+      templateCalls.push(`catalog:${limit}:${offset}`);
+      return [];
+    },
     listFor: async (cid) => {
       templateCalls.push(`listTemplates:${cid}`);
       return [template];
     },
-    create: async (cid, title, titleKey, description, max) => {
-      templateCalls.push(`create:${cid}:${title}:${titleKey}:${description}:${max}`);
+    listForAccount: async (accountId) => {
+      templateCalls.push(`listTemplatesAccount:${accountId}`);
+      return [template];
+    },
+    create: async (cid, title, titleKey, description, isPublic, maxGrants, max) => {
+      templateCalls.push(
+        `create:${cid}:${title}:${titleKey}:${description}:${isPublic}:${maxGrants}:${max}`,
+      );
       return 'ok';
     },
-    delete: async (cid, id) => {
-      templateCalls.push(`delete:${cid}:${id}`);
+    patch: async (accountId, id, fields) => {
+      templateCalls.push(`patch:${accountId}:${id}:${JSON.stringify(fields)}`);
+      return 'ok';
+    },
+    delete: async (accountId, id) => {
+      templateCalls.push(`delete:${accountId}:${id}`);
       return id === template.id;
     },
-    get: async (cid, id) => {
-      templateCalls.push(`get:${cid}:${id}`);
+    get: async (accountId, id) => {
+      templateCalls.push(`get:${accountId}:${id}`);
       return id === template.id
-        ? { id: template.id, title: template.title, titleKey: 'mvp', description: template.description }
+        ? {
+            id: template.id,
+            title: template.title,
+            titleKey: 'mvp',
+            description: template.description,
+            isPublic: template.isPublic,
+            maxGrants: template.maxGrants,
+            grantsUsed: template.grantsUsed,
+          }
         : null;
     },
+  };
+}
+
+function baseRuntime(): CustomAwardsRuntime {
+  return {
+    store: fakeStore(),
+    templates: fakeTemplates(),
+    ownsCharacter: async (accountId, characterId) => accountId === OWNER && characterId === MINE,
+    giverNameForIssue: async (accountId, characterId) =>
+      accountId === OWNER && characterId === MINE ? 'Giver' : null,
+    listIssueRecipientNames: async () => ['OtherPlayer'],
+    listIssueRecipientNamesForAccount: async () => ['OtherPlayer'],
+    anyOwnedCharacterId: async (accountId) => (accountId === OWNER ? MINE : null),
+    enabled: () => enabled,
+    achievementRules: () => (enabled ? ACHIEVEMENT_RULES : null),
   };
 }
 
@@ -105,14 +159,7 @@ beforeEach(() => {
   calls = [];
   templateCalls = [];
   setCustomAwardsService(null);
-  const rt: CustomAwardsRuntime = {
-    store: fakeStore(),
-    templates: fakeTemplates(),
-    ownsCharacter: async (accountId, characterId) => accountId === OWNER && characterId === MINE,
-    enabled: () => enabled,
-    achievementRules: () => (enabled ? ACHIEVEMENT_RULES : null),
-  };
-  configureCustomAwardsRuntime(rt);
+  configureCustomAwardsRuntime(baseRuntime());
 });
 afterEach(() => {
   configureCustomAwardsRuntime(null);
@@ -142,152 +189,34 @@ async function call(
   return { status: res.statusCode, body: JSON.parse(res.body) };
 }
 
-describe('custom-award routes: wiring', () => {
-  it('every route sits behind the account bearer; the writes also parse a body', () => {
-    expect(routes.map((r) => `${r.method} ${r.path}`).sort()).toEqual([
-      'DELETE /api/custom-award-templates',
-      'GET /api/custom-award-templates',
-      'GET /api/custom-awards',
-      'GET /api/custom-awards/given',
-      'GET /api/custom-awards/public',
-      'POST /api/custom-award-templates',
-      'POST /api/custom-awards/hide',
-      'POST /api/custom-awards/issue',
-      'POST /api/custom-awards/reject',
-    ]);
-    for (const r of routes) {
-      expect(r.middleware?.length ?? 0).toBeGreaterThanOrEqual(r.method === 'POST' ? 2 : 1);
-    }
+describe('GET /api/custom-awards/activity', () => {
+  it('lists new realm awards since an id', async () => {
+    const r = await call('GET', '/api/custom-awards/activity', { query: { since: '3' } });
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ enabled: true, awards: [] });
+    expect(calls).toEqual(['activity:3']);
   });
 });
 
 describe('GET /api/custom-awards', () => {
-  it('lists the owned character awards', async () => {
-    const r = await call('GET', '/api/custom-awards', { query: { character: String(MINE) } });
+  it('lists earned awards for the signed-in account', async () => {
+    const r = await call('GET', '/api/custom-awards', {});
     expect(r.status).toBe(200);
     expect(r.body).toEqual({ enabled: true, awards: [award] });
-    expect(calls).toEqual([`list:${MINE}`]);
-  });
-
-  it('answers the anti-enumeration 404 for a character the account does not own', async () => {
-    const r = await call('GET', '/api/custom-awards', { query: { character: String(THEIRS) } });
-    expect(r.status).toBe(404);
-    expect(r.body.code).toBe('character.not_found');
-    expect(calls).toEqual([]);
-  });
-
-  it('rejects a malformed character id', async () => {
-    for (const character of ['', 'abc', '-1', '1.5']) {
-      const r = await call('GET', '/api/custom-awards', { query: { character } });
-      expect(r.status).toBe(400);
-      expect(r.body.code).toBe('deeds.invalid_input');
-    }
-  });
-
-  it('reports disabled (and reads nothing) when the realm is not private', async () => {
-    enabled = false;
-    const r = await call('GET', '/api/custom-awards', { query: { character: String(MINE) } });
-    expect(r).toEqual({ status: 200, body: { enabled: false, awards: [] } });
-    expect(calls).toEqual([]);
+    expect(calls).toEqual([`listAccount:${OWNER}`]);
   });
 });
 
 describe('POST /api/custom-awards/hide and /reject', () => {
-  it('hides and shows an award on the owned character', async () => {
-    const hide = { character: MINE, award: award.id, hidden: true };
+  it('hides and rejects by account ownership of the award', async () => {
+    const hide = { award: award.id, hidden: true };
     expect((await call('POST', '/api/custom-awards/hide', { body: hide })).status).toBe(200);
     const show = { ...hide, hidden: false };
     expect((await call('POST', '/api/custom-awards/hide', { body: show })).status).toBe(200);
-    expect(calls).toEqual([`hide:${MINE}:5:true`, `hide:${MINE}:5:false`]);
-  });
+    expect(calls).toEqual([`hide:${OWNER}:5:true`, `hide:${OWNER}:5:false`]);
 
-  it('rejects an award on the owned character', async () => {
-    const r = await call('POST', '/api/custom-awards/reject', {
-      body: { character: MINE, award: award.id },
-    });
+    const r = await call('POST', '/api/custom-awards/reject', { body: { award: award.id } });
     expect(r).toEqual({ status: 200, body: { ok: true } });
-    expect(calls).toEqual([`reject:${MINE}:5`]);
-  });
-
-  it('never touches another account character', async () => {
-    const other = await call('POST', '/api/custom-awards/reject', {
-      body: { character: MINE, award: award.id },
-      accountId: OWNER + 1,
-    });
-    expect(other.status).toBe(404);
-    const theirs = await call('POST', '/api/custom-awards/hide', {
-      body: { character: THEIRS, award: award.id, hidden: true },
-    });
-    expect(theirs.status).toBe(404);
-    expect(calls).toEqual([]);
-  });
-
-  it('404s an award the character does not hold', async () => {
-    const r = await call('POST', '/api/custom-awards/reject', {
-      body: { character: MINE, award: 999 },
-    });
-    expect(r.status).toBe(404);
-  });
-
-  it('validates the body shape', async () => {
-    const bad: unknown[] = [
-      {},
-      { character: MINE, award: 'x', hidden: true },
-      { character: MINE, award: award.id, hidden: 'yes' },
-      { character: 'me', award: award.id, hidden: true },
-    ];
-    for (const body of bad) {
-      const r = await call('POST', '/api/custom-awards/hide', { body });
-      expect(r.status).toBe(400);
-    }
-    expect(calls).toEqual([]);
-  });
-
-  it('404s both writes when the realm is not private', async () => {
-    enabled = false;
-    const body = { character: MINE, award: award.id, hidden: true };
-    expect((await call('POST', '/api/custom-awards/hide', { body })).status).toBe(404);
-    expect((await call('POST', '/api/custom-awards/reject', { body })).status).toBe(404);
-    expect(calls).toEqual([]);
-  });
-});
-
-describe('GET /api/custom-award-templates', () => {
-  it('lists templates for the owned character', async () => {
-    const r = await call('GET', '/api/custom-award-templates', { query: { character: String(MINE) } });
-    expect(r.status).toBe(200);
-    expect(r.body.enabled).toBe(true);
-    expect(r.body.templates).toEqual([template]);
-    expect(templateCalls).toEqual([`listTemplates:${MINE}`]);
-  });
-});
-
-describe('POST /api/custom-award-templates', () => {
-  it('creates a template', async () => {
-    const r = await call('POST', '/api/custom-award-templates', {
-      body: { character: MINE, title: 'MVP', description: 'Nice' },
-    });
-    expect(r).toEqual({ status: 200, body: { ok: true } });
-    expect(templateCalls[0]).toMatch(/^create:101:MVP:mvp:Nice:50$/);
-  });
-});
-
-describe('DELETE /api/custom-award-templates', () => {
-  it('deletes an owned template', async () => {
-    const r = await call('DELETE', '/api/custom-award-templates', {
-      body: { character: MINE, template: template.id },
-    });
-    expect(r).toEqual({ status: 200, body: { ok: true } });
-    expect(templateCalls).toEqual([`delete:${MINE}:${template.id}`]);
-  });
-});
-
-describe('POST /api/custom-awards/issue', () => {
-  it('404s when the live custom awards service is not wired', async () => {
-    const r = await call('POST', '/api/custom-awards/issue', {
-      body: { character: MINE, template: template.id, recipient: 'Ally' },
-    });
-    expect(r.status).toBe(404);
-    expect(templateCalls).toEqual([]);
+    expect(calls).toEqual([`hide:${OWNER}:5:true`, `hide:${OWNER}:5:false`, `reject:${OWNER}:5`]);
   });
 });

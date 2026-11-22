@@ -43,6 +43,7 @@ import {
   wocMarketAttachAllowed,
   wocMarketBrowserHandoffAllowed,
 } from '../src/game/woc_market_wiring';
+import * as commerceChrome from '../src/ui/commerce_chrome_policy';
 import type { WocMarketHooks } from '../src/ui/woc_market_window';
 
 const WEB: WocMarketShell = { nativeApp: false, desktopApp: false, bridge: null };
@@ -324,6 +325,14 @@ describe('woc_market_wiring: the distribution-aware shell gate', () => {
       // launcher, no explanation, no hand-off.
       expect(nativeRig.browserOnlyNotices()).toBe(0);
     }
+  });
+
+  it('skips attach when private-realm commerce chrome is hidden', async () => {
+    const spy = vi.spyOn(commerceChrome, 'isCommerceChromeHiddenOnDocument').mockReturnValue(true);
+    const rig = makeDeps();
+    expect(await attachWocMarketExchange(rig.deps, WEB)).toBe(false);
+    expect(rig.attached.length).toBe(0);
+    spy.mockRestore();
   });
 
   it('reads the live shell constants when no shell is injected', async () => {

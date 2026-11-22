@@ -1830,8 +1830,8 @@ export class Renderer {
   private eastbrookTownView!: EastbrookTownView;
 
   /** Re-bake the monument's projected name (src/game/realm_builder_boot.ts). */
-  setRealmBuilderHonouree(name: string): void {
-    this.eastbrookTownView?.setRealmBuilderHonouree(name);
+  setRealmBuilderHonouree(lines: import('../ui/realm_builder_plate').RealmBuilderPlateLines): void {
+    this.eastbrookTownView?.setRealmBuilderHonouree(lines);
   }
   private fenbridgeTownView!: FenbridgeTownView;
   /** Every rebuilt town's view (Eastbrook, Fenbridge, the placed towns), one loop. */
@@ -12089,7 +12089,7 @@ export class Renderer {
       fpBlocked,
     );
     // Spatial-audio listener (at the camera, facing the player) + ambience state.
-    updateCameraAudioListener(this, this.cameraLookAt);
+    updateCameraAudioListener(this, this.cameraLookAt, () => this.weather.audiblePrecip());
   }
 
   // Hang a speech bubble over an entity's head; it follows the entity and

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountAudioKey } from '../src/game/mount_audio_key';
 import { FORGE_MAX_DISTANCE, MAX_DISTANCE, REF_DISTANCE, sfx } from '../src/game/sfx';
 import { SFX_CLIPS, type SfxEntry } from '../src/game/sfx_manifest.generated';
+import { MARSH_WIND_AMBIENCE_LOWPASS_HZ } from '../src/game/marsh_wind_ambience_core';
 import {
   newTavernAmbienceMix,
   TAVERN_AMBIENCE_CLEAR_HZ,
@@ -1532,6 +1533,18 @@ describe('amb_tavern: the tavern bed follows the listener through its lowpass', 
       z: road.z,
     });
     expect(slot()).toBeUndefined();
+  });
+
+  it('rolls off harsh highs on the marsh wind bed in Mirefen', () => {
+    const buffers = (sfx as unknown as { buffers: Map<string, { duration: number }> }).buffers;
+    buffers.set('amb_wind_marsh', { duration: 12 });
+    type WindSlot = { filter?: { type: string; frequency: { value: number } } };
+    const slot = () =>
+      (sfx as unknown as { loops: Map<string, WindSlot> }).loops.get('amb_wind_marsh');
+    sfx.ambience('marsh', false, null, false);
+    sfx.ambience('marsh', false, null, false);
+    expect(slot()?.filter?.type).toBe('lowpass');
+    expect(slot()?.filter?.frequency.value).toBeCloseTo(MARSH_WIND_AMBIENCE_LOWPASS_HZ, 0);
   });
 
   it('the renderer hands the ambience the avatar eye it samples the biome beds at', () => {

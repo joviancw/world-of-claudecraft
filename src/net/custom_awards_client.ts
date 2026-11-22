@@ -110,10 +110,9 @@ export function customAwardsClient(
     async list() {
       const a = auth();
       try {
-        const res = await fetchImpl(
-          apiUrl(`/api/custom-awards?character=${encodeURIComponent(a.characterId)}`, a.base),
-          { headers: { Authorization: `Bearer ${a.token}` } },
-        );
+        const res = await fetchImpl(apiUrl('/api/custom-awards', a.base), {
+          headers: { Authorization: `Bearer ${a.token}` },
+        });
         if (!res.ok) return null;
         return parseCustomAwardsBody(await res.json());
       } catch {
@@ -123,10 +122,9 @@ export function customAwardsClient(
     async listGiven() {
       const a = auth();
       try {
-        const res = await fetchImpl(
-          apiUrl(`/api/custom-awards/given?character=${encodeURIComponent(a.characterId)}`, a.base),
-          { headers: { Authorization: `Bearer ${a.token}` } },
-        );
+        const res = await fetchImpl(apiUrl('/api/custom-awards/given', a.base), {
+          headers: { Authorization: `Bearer ${a.token}` },
+        });
         if (!res.ok) return null;
         return parseCustomAwardsGivenBody(await res.json());
       } catch {

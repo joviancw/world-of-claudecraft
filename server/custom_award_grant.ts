@@ -11,7 +11,17 @@ export type CustomAwardGrantResult =
   | { kind: 'self' }
   | { kind: 'duplicate' }
   | { kind: 'capped' }
+  | { kind: 'exhausted' }
   | { kind: 'invalid' };
+
+/** Clamp author max-grants input: null/0 = unlimited; else 1..ceiling. */
+export function normalizeTemplateMaxGrants(raw: unknown, ceiling: number): number | null {
+  if (raw === null || raw === undefined || raw === '' || raw === false) return null;
+  const n = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  const cap = Math.max(1, ceiling);
+  return Math.min(Math.floor(n), cap);
+}
 
 export interface CustomAwardGrantInput {
   giverCharacterId: number;
@@ -72,6 +82,44 @@ export async function grantCustomAward(
   });
   if (result.kind === 'capped') return { kind: 'capped' };
   if (result.kind === 'duplicate') return { kind: 'duplicate' };
+  if (result.kind !== 'ok') return { kind: 'invalid' };
+  return {
+    kind: 'ok',
+    awardId: result.id,
+    recipientCharacterId: recipient.characterId,
+    recipientName: recipient.name,
+  };
+}
+
+export type CustomAwardTemplateGrantInput = Omit<CustomAwardGrantInput, 'title' | 'description'> & {
+  templateId: number;
+};
+
+export async function grantCustomAwardFromTemplate(
+  store: CustomAwardsStore,
+  input: CustomAwardTemplateGrantInput,
+): Promise<CustomAwardGrantResult> {
+  const recipient = await store.findRecipient(input.recipientName);
+  if (!recipient) return { kind: 'not_found' };
+  if (
+    recipient.characterId === input.giverCharacterId ||
+    recipient.accountId === input.giverAccountId
+  ) {
+    return { kind: 'self' };
+  }
+  const result = await store.insertFromTemplate({
+    giverCharacterId: input.giverCharacterId,
+    giverName: input.giverName,
+    recipientCharacterId: recipient.characterId,
+    title: '',
+    titleKey: '',
+    description: '',
+    dailyCap: input.dailyCap,
+    templateId: input.templateId,
+  });
+  if (result.kind === 'capped') return { kind: 'capped' };
+  if (result.kind === 'duplicate') return { kind: 'duplicate' };
+  if (result.kind === 'exhausted' || result.kind === 'no_template') return { kind: 'exhausted' };
   return {
     kind: 'ok',
     awardId: result.id,

@@ -542,10 +542,13 @@ import {
 } from './ui/graphics_choice_core';
 import { promptGraphicsChoiceOnFirstLogin } from './ui/graphics_choice_prompt';
 import { installGraphicsRestoreNote } from './ui/graphics_restore_note_controller';
-import {
-  loadFriendAwardsInto,
-  syncFriendAwardsNavVisible,
-} from './ui/friend_awards_board';
+import { syncFriendAwardsNavVisible } from './ui/friend_awards_board';
+import { startCustomAwardGameInbox } from './ui/custom_award_game_inbox';
+import { startCustomAwardHomeInbox } from './ui/custom_award_home_inbox';
+import { startCustomAwardRealmActivity } from './ui/custom_award_realm_activity';
+import { clearCustomAwardShellReveal } from './ui/custom_award_shell_reveal';
+import { pokeCustomAwardHomeInbox, pokeCustomAwardRealmActivity } from './ui/custom_award_notify_poke';
+import { openFriendAwardsHub, switchFriendAwardsTab } from './ui/friend_awards_hub';
 import { loadHighscoresInto } from './ui/highscore_board';
 import { type ClaudiumHooks, Hud } from './ui/hud';
 import { resolveActionBarVisibility } from './ui/hud/action_bar/action_bar_visibility_core';
@@ -609,6 +612,7 @@ import {
   syncCommerceChromeFromPrivateRealmAdvert,
 } from './ui/commerce_chrome_policy';
 import { syncMembershipGearClaimsFromStatus } from './ui/private_realm_membership_gear';
+import { syncPrivateRealmWeekendFromStatus } from './ui/private_realm_weekend_ui';
 import {
   installHomepageHeaderReserveSync,
   syncHomepageHeaderReserve,
@@ -1541,7 +1545,10 @@ async function startGame(
     const commerceChromeHidden = online
       ? await syncCommerceChromeFromPrivateRealmAdvert(() => api.privateRealmAdvert())
       : false;
-    if (online) await syncMembershipGearClaimsFromStatus(() => api.realmStatusAdvert());
+    if (online) {
+      await syncMembershipGearClaimsFromStatus(() => api.realmStatusAdvert());
+      await syncPrivateRealmWeekendFromStatus(() => api.realmStatusAdvert());
+    }
     loadPhaseStart('hud-ctor');
     hud = new Hud(world, renderer, keybinds, {
       dailyRewardsEnabled:
@@ -1559,6 +1566,20 @@ async function startGame(
       hud.refreshMapMarkerArtPalette(),
     );
     loadPhaseEnd('hud-ctor');
+    customAwardActivityHud = hud;
+    syncCustomAwardRealmActivity();
+    stopCustomAwardGameInbox?.();
+    stopCustomAwardGameInbox = null;
+    if (online) {
+      stopCustomAwardGameInbox = startCustomAwardGameInbox({
+        inWorld: () => document.body.classList.contains('game-active'),
+        token: () => api.token,
+        base: () => api.base,
+        characterId: () => online.characterId,
+        onRows: (rows) => hud.deliverCustomAwardInboxRows(rows),
+      });
+    }
+    syncCustomAwardHomeInbox();
     perf.setHud(hud);
     // Every zone the renderer makes resident (boot, teleport warmup, or the
     // background streaming lane) also prewarms its world-map background, so
@@ -3266,16 +3287,18 @@ async function startGame(
         };
       },
     };
-    attachWocMarketExchange({
-      hud,
-      api,
-      online,
-      wallet: {
-        linkedPubkey: () => linkedWalletPubkey,
-        load: loadWallet,
-        desktopAuthorize: desktopWalletBrowserHandoffAvailable() ? wocDesktopAuthorize : null,
-      },
-    }).catch((err) => console.warn('[woc] exchange attach failed', err));
+    if (!hud.commerceChromeSuppressed()) {
+      attachWocMarketExchange({
+        hud,
+        api,
+        online,
+        wallet: {
+          linkedPubkey: () => linkedWalletPubkey,
+          load: loadWallet,
+          desktopAuthorize: desktopWalletBrowserHandoffAvailable() ? wocDesktopAuthorize : null,
+        },
+      }).catch((err) => console.warn('[woc] exchange attach failed', err));
+    }
     const storePromoEligible = shouldShowStorePromo({
       nativeApp: NATIVE_APP,
       desktopApp: DESKTOP_APP,
@@ -5191,6 +5214,38 @@ async function startOffline(
 // ---------------------------------------------------------------------------
 
 const api = new Api();
+
+let stopCustomAwardInbox: (() => void) | null = null;
+let stopCustomAwardGameInbox: (() => void) | null = null;
+let stopCustomAwardRealmActivity: (() => void) | null = null;
+let customAwardActivityHud: Hud | null = null;
+function syncCustomAwardRealmActivity(): void {
+  stopCustomAwardRealmActivity?.();
+  stopCustomAwardRealmActivity = null;
+  if (!api.token || !api.username) return;
+  stopCustomAwardRealmActivity = startCustomAwardRealmActivity({
+    username: () => api.username,
+    token: () => api.token,
+    base: () => api.base,
+    signedIn: () => Boolean(api.token),
+    hud: () => customAwardActivityHud,
+  });
+}
+function syncCustomAwardHomeInbox(): void {
+  stopCustomAwardInbox?.();
+  stopCustomAwardInbox = null;
+  if (!api.token || !api.username) return;
+  stopCustomAwardInbox = startCustomAwardHomeInbox({
+    username: () => api.username,
+    token: () => api.token,
+    base: () => api.base,
+    shellActive: () => !document.body.classList.contains('game-active'),
+    onOpenMine: () => {
+      switchMainView('#friend-awards-view');
+          switchFriendAwardsTab('earned', api);
+    },
+  });
+}
 const seekerEntitlementSync = createSeekerEntitlementSync({
   entitlement: async () => (await api.seekerEntitlement()).entitled,
   createClaimProof: () => createNativeAttestationProof(api.base, 'seeker-claim'),
@@ -5639,9 +5694,11 @@ function show(el: string): void {
     void syncCommerceChromeFromPrivateRealmAdvert(() => api.privateRealmAdvert()).then((on) => {
       privateRealmSignup = on;
       syncFriendAwardsNavVisible(on);
+      if (!on) ensureCharselectWocMarketAttached();
       authModeApply?.('login');
     });
     void syncMembershipGearClaimsFromStatus(() => api.realmStatusAdvert());
+    void syncPrivateRealmWeekendFromStatus(() => api.realmStatusAdvert());
   }
 
   const isPlayPanel =
@@ -5740,9 +5797,19 @@ function enterLoggedInChrome(): void {
   // Becoming logged-in (fresh login OR restored session): pull Discord status so
   // the unlinked CTA banner can appear immediately, not only after opening the panel.
   void refreshDiscordStatus();
+  syncCustomAwardHomeInbox();
+  syncCustomAwardRealmActivity();
+  window.setTimeout(() => {
+    pokeCustomAwardRealmActivity();
+    pokeCustomAwardHomeInbox();
+  }, 400);
 }
 
 function enterLoggedOutChrome(): void {
+  customAwardActivityHud = null;
+  clearCustomAwardShellReveal();
+  stopCustomAwardRealmActivity?.();
+  stopCustomAwardRealmActivity = null;
   // Leaving the logged-in state hides the Discord CTA + panel.
   setDiscordUiEnabled(false);
   document.getElementById('discord-cta-banner')?.setAttribute('hidden', '');
@@ -6847,15 +6914,21 @@ const redesignEditor = new CharselectRedesignEditor({
   errorText: userFacingApiError,
 });
 
-// Char-select read-only $WOC Exchange: the whole composition lives in
-// charselect_woc_market_wiring.ts, independent of enterWorld's own attach.
-initCharselectWocMarket({
+const charselectWocMarketUi = {
   root: () => document.getElementById('charselect-woc-market'),
   newsHost: () => document.getElementById('charselect-news'),
   launcherButton: () => document.getElementById('btn-charselect-woc-market'),
   closeRedesignIfOpen: () => (redesignEditor.isOpen ? redesignEditor.close(false) : undefined),
   api,
-});
+};
+
+let charselectWocMarketReady = false;
+/** Char-select read-only Exchange: only after private-realm status is known. */
+function ensureCharselectWocMarketAttached(): void {
+  if (charselectWocMarketReady || isCommerceChromeHiddenOnDocument()) return;
+  charselectWocMarketReady = true;
+  initCharselectWocMarket(charselectWocMarketUi);
+}
 
 function renderClassDetails(
   panelId: string,
@@ -7353,7 +7426,7 @@ async function loadHighscores(): Promise<void> {
 }
 
 async function loadFriendAwardsHall(): Promise<void> {
-  await loadFriendAwardsInto($('#fa-hall'), () => api.friendAwardsHall());
+  await openFriendAwardsHub(api, 'browse');
 }
 
 // News & Updates: published GitHub releases, proxied + cached by the server.
@@ -8843,6 +8916,7 @@ async function wireWallet(): Promise<void> {
     api.privateRealmAdvert(),
   );
   await syncMembershipGearClaimsFromStatus(() => api.realmStatusAdvert());
+  await syncPrivateRealmWeekendFromStatus(() => api.realmStatusAdvert());
   await walletCapabilityReady;
   const walletEnabled = WALLET_ENABLED && !commerceChromeHidden;
   document.body.classList.toggle('seeker-wallet-enabled', NATIVE_APP && walletEnabled);
@@ -9014,7 +9088,11 @@ function wireStartScreens(): Promise<void> {
       if (gated && startScreen) startScreen.style.visibility = '';
     }
   };
-  const localized = ensureLocaleLoaded(bootLang).then(revealLocalized, revealLocalized);
+  let localized = ensureLocaleLoaded(bootLang).then(revealLocalized, revealLocalized);
+  // Held Play on the landing page replays on BOOT_SPLASH_OWNED; when a session is
+  // restored, that signal must not run until revalidation finishes so Play does not
+  // call enterRealmFlow with a token that is about to be cleared.
+  let sessionRestoreReady: Promise<void> = Promise.resolve();
   // The content-channel chunks (deed names, reliquary page names) render no
   // homepage text, so they never gate the reveal; warm them in parallel so
   // entering the world does not pay the fetch. Each rejection is swallowed:
@@ -9027,8 +9105,10 @@ function wireStartScreens(): Promise<void> {
   void loadProjectStats(() => api.projectStats());
   void syncCommerceChromeFromPrivateRealmAdvert(() => api.privateRealmAdvert()).then((on) => {
     syncFriendAwardsNavVisible(on);
+    if (!on) ensureCharselectWocMarketAttached();
   });
   void syncMembershipGearClaimsFromStatus(() => api.realmStatusAdvert());
+  void syncPrivateRealmWeekendFromStatus(() => api.realmStatusAdvert());
   wireHomepageMusicToggle();
   void wireWallet();
   wireGithubLink();
@@ -10446,7 +10526,8 @@ function wireStartScreens(): Promise<void> {
     showDiscordChoice(parkedDiscordChoice);
   } else if (api.restoreSession()) {
     enterLoggedInChrome();
-    void revalidateAccountSession().then(() => {
+    sessionRestoreReady = revalidateAccountSession();
+    void sessionRestoreReady.then(() => {
       // WebView-reload resume: if the session survived revalidation and a fresh
       // active-play marker is present, re-enter the world directly instead of
       // leaving the player parked on the home/character-select chrome. The
@@ -10731,7 +10812,7 @@ function wireStartScreens(): Promise<void> {
     const sel = $('#charcreate-panel .mini-class.sel') as HTMLElement | null;
     previewClassBody(sel ? (sel.dataset.class as PlayerClass) : 'warrior');
   }
-  return localized;
+  return localized.then(() => sessionRestoreReady);
 }
 
 // Looping home-page theme. Browsers block audio autoplay until a user gesture,

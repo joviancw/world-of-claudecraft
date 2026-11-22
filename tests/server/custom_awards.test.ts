@@ -144,6 +144,12 @@ class FakeStore implements CustomAwardsStore {
   async reject() {
     return true;
   }
+  async insertFromTemplate(a: CustomAwardInsert & { templateId: number }) {
+    return this.insert(a);
+  }
+  async listInboxForAccount() {
+    return [];
+  }
 }
 
 function harness(rules: PrivateRealmAchievementRules | null = PRIVATE_REALM_DEFAULTS.achievements) {
@@ -219,9 +225,32 @@ describe('CustomAwards service', () => {
     expect(h.awarded).toEqual([]);
   });
 
+  it('skips giver chat when the grant session is REST-shaped and they are not in-world', async () => {
+    const h = harness();
+    const restSession: Sess = { characterId: 1, accountId: 10, name: 'Ann', sent: [] };
+    const awards = new CustomAwards<Sess>(
+      { consumeCommandLane: () => true },
+      {
+        sessions: () => [h.bob],
+        sendRaw: (s, payload) => s.sent.push(payload),
+        sessionForCharacter: () => null,
+      },
+      h.store,
+      () => PRIVATE_REALM_DEFAULTS.achievements,
+    );
+    await expect(awards.finishGrant(restSession, 'Bob', 'Hero', 'nice', 'rest:1')).resolves.toEqual({
+      kind: 'ok',
+      awardId: 7,
+      recipientCharacterId: 2,
+      recipientName: 'Bob',
+    });
+    expect(restSession.sent).toEqual([]);
+    expect(h.lines(h.bob)).toEqual([customAwardAnnouncement('Bob', 'Hero', 'Ann')]);
+  });
+
   it('delivers the giver notice to a live session when the grant session is REST-shaped', async () => {
     const h = harness();
-    const restSession = { characterId: 1, accountId: 10, name: 'Ann' };
+    const restSession: Sess = { characterId: 1, accountId: 10, name: 'Ann', sent: [] };
     const awards = new CustomAwards<Sess>(
       { consumeCommandLane: () => true },
       {

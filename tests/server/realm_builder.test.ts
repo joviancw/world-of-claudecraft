@@ -22,6 +22,7 @@ import {
   publishRealmBuilderRoll,
   resetRealmBuilderDbForTests,
   routes,
+  setFriendAwardMonumentForTests,
   setRealmBuilderDbForTests,
 } from '../../server/realm_builder';
 import {
@@ -98,6 +99,7 @@ const july: RealmBuilderRow = {
 let stored: RealmBuilderRow[] = [];
 
 beforeEach(() => {
+  setFriendAwardMonumentForTests(false);
   stored = [august, july];
   setAdminDbForTests({
     accountAndScopeForToken: async (token: string) =>
@@ -170,6 +172,7 @@ describe('auth gate', () => {
     // belongs on an anonymous endpoint, and toMatchObject would let them leak.
     expect(out.body).toEqual({
       realm: REALM,
+      spotlight: 'realmBuilder',
       entries: [
         { year: 2026, month: 8, name: 'Wren Ashdown' },
         { year: 2026, month: 7, name: 'Marek Fell' },

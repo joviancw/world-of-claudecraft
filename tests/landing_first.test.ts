@@ -53,9 +53,12 @@ function deferred<T = void>() {
   return { promise, resolve, reject };
 }
 
-/** What main.ts does once its start screens are wired. */
-function clientReady(): void {
+/** What main.ts does once its start screens are wired (plus the two-frame replay). */
+async function clientReady(): Promise<void> {
   document.dispatchEvent(new Event(BOOT_SPLASH_OWNED_EVENT));
+  await new Promise<void>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+  });
 }
 
 const never = () => new Promise<unknown>(() => undefined);
@@ -160,7 +163,7 @@ describe('landing-first boot', () => {
     await vi.waitFor(() => expect(startGame).toHaveBeenCalledTimes(1));
   });
 
-  it('holds a button clicked before the client is ready, then replays it once', () => {
+  it('holds a button clicked before the client is ready, then replays it once', async () => {
     mountLanding();
     const startGame = vi.fn(never);
     run(startGame);
@@ -174,7 +177,7 @@ describe('landing-first boot', () => {
     expect(play.getAttribute('aria-busy')).toBe('true');
     expect(document.body.classList.contains(LANDING_BOOTING_CLASS)).toBe(true);
 
-    clientReady();
+    await clientReady();
     expect(handler).toHaveBeenCalledTimes(1);
     expect(play.hasAttribute(LANDING_BOOTING_ATTR)).toBe(false);
     expect(play.hasAttribute('aria-busy')).toBe(false);
@@ -211,13 +214,13 @@ describe('landing-first boot', () => {
     expect(document.getElementById('play-status')?.textContent).toBe('Starting');
     expect(startGame).toHaveBeenCalledTimes(1);
 
-    clientReady();
+    await clientReady();
     expect(play.hasAttribute(LANDING_PHASE_ATTR)).toBe(false);
     expect(play.style.getPropertyValue('--landing-progress')).toBe('');
     expect(document.getElementById('play-status')?.textContent).toBe('');
   });
 
-  it('replays only the last of several held actions', () => {
+  it('replays only the last of several held actions', async () => {
     mountLanding();
     run(vi.fn(never));
     const play = document.getElementById('btn-play') as HTMLButtonElement;
@@ -230,7 +233,7 @@ describe('landing-first boot', () => {
     login.click();
     expect(play.hasAttribute(LANDING_BOOTING_ATTR)).toBe(false);
     expect(login.hasAttribute(LANDING_BOOTING_ATTR)).toBe(true);
-    clientReady();
+    await clientReady();
     expect(onPlay).not.toHaveBeenCalled();
     expect(onLogin).toHaveBeenCalledTimes(1);
   });
@@ -249,7 +252,7 @@ describe('landing-first boot', () => {
     select.value = 'en';
     const onChange = vi.fn(() => select.value);
     select.addEventListener('change', onChange);
-    clientReady();
+    await clientReady();
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange.mock.results[0]?.value).toBe('fr_FR');
     expect(select.hasAttribute('aria-busy')).toBe(false);
@@ -412,7 +415,8 @@ describe('boot wiring', () => {
 
   it('relies on main.ts signalling only after its start screens are wired', () => {
     // runLandingFirst replays a held click on BOOT_SPLASH_OWNED_EVENT, which
-    // liftBootSplashWhenReady dispatches first thing: it must come after wireStartScreens.
+    // liftBootSplashWhenReady dispatches after localized (and session restore):
+    // wireStartScreens must finish wiring first.
     const main = source('../src/main.ts');
     const wired = main.indexOf('const localized = wireStartScreens();');
     const lift = main.indexOf('void liftBootSplashWhenReady({ landing: true, localized');
