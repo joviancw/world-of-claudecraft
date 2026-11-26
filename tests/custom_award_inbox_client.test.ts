@@ -16,6 +16,8 @@ describe('parseCustomAwardInboxBody', () => {
           giverName: 'A',
           recipientName: 'B',
           recipientCharacterId: 9,
+          recipientAccountId: 42,
+          recipientPortraitUpdatedAt: 1_700_000_000_000,
           createdAt: 1,
         },
         { id: 'bad' },
@@ -29,6 +31,8 @@ describe('parseCustomAwardInboxBody', () => {
         giverName: 'A',
         recipientName: 'B',
         recipientCharacterId: 9,
+        recipientAccountId: 42,
+        recipientPortraitUpdatedAt: 1_700_000_000_000,
         createdAt: 1,
       },
     ]);

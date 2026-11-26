@@ -37,11 +37,13 @@ import {
   paginateDevLeaderboard,
   paginateGuildLeaderboard,
   paginateLeaderboard,
+  paginatePatchLeaderboard,
 } from '../src/sim/leaderboard_page';
 import type { ArenaFormat } from '../src/sim/types';
 import type {
   DeedsLeaderboardEntry,
   DeedsLeaderboardSelf,
+  PatchLeaderboardEntry,
   DevLeaderboardEntry,
   GuildLeaderboardEntry,
   GuildLeaderboardPage,
@@ -97,6 +99,8 @@ const LEADERBOARD_GUILD_BOARD = 'guilds';
 const LEADERBOARD_DEV_BOARD = 'devs';
 /** The ?board value that selects the Renown (deeds) board. */
 const LEADERBOARD_DEEDS_BOARD = 'deeds';
+/** The ?board value that selects the Friend Awards Patch scoreboard. */
+const LEADERBOARD_PATCH_BOARD = 'patch';
 /** Upper bound for the legacy ?limit=N single-page board (mirrors LEADERBOARD_MAX). */
 export const LEADERBOARD_LEGACY_LIMIT_MAX = LEADERBOARD_MAX;
 /** How many arena ranks the public ladder returns (mirrors the legacy fixed arg). */
@@ -155,6 +159,8 @@ export interface LeaderboardRuntime {
   /** Cache-fronted Renown (deeds) board read (main.ts getDeedsLeaderboard):
    *  the FULL pre-cap public entry list; the handler pages it. */
   getDeedsLeaderboard(): Promise<DeedsLeaderboardEntry[]>;
+  /** Cache-fronted Patch board (friend award points per account). */
+  getPatchLeaderboard(): Promise<PatchLeaderboardEntry[]>;
   /** The caller's Renown-board standing off the same cache, null when unranked. */
   deedsSelfRank(accountId: number): Promise<DeedsLeaderboardSelf | null>;
   /** Cache-fronted arena ladder read (main.ts getArenaLeaderboard): the leader
@@ -430,6 +436,20 @@ export function buildDeedsBoard(
   };
 }
 
+/** Friend Awards Patch scoreboard: realm-scoped account ranking. */
+export function buildPatchBoard(
+  realm: string,
+  entries: readonly PatchLeaderboardEntry[],
+  page: number,
+  pageSize: number,
+): unknown {
+  return {
+    realm,
+    scope: LEADERBOARD_SCOPE_DEFAULT,
+    ...paginatePatchLeaderboard(entries as PatchLeaderboardEntry[], page, pageSize),
+  };
+}
+
 /** The contributor (developer) board body: the dev-metric slice, its own golden case. */
 export function buildDevBoard(
   realm: string,
@@ -687,6 +707,13 @@ async function leaderboardHandler(ctx: Ctx): Promise<void> {
     });
     return;
   }
+  if (firstQueryValue(ctx.query.board) === LEADERBOARD_PATCH_BOARD) {
+    const entries = await rt.getPatchLeaderboard();
+    const page = decodePage(firstQueryValue(ctx.query.page));
+    const pageSize = decodePageSize(firstQueryValue(ctx.query.pageSize));
+    json(ctx.res, 200, buildPatchBoard(REALM, entries, page, pageSize));
+    return;
+  }
   const entries = await rt.getLeaderboard(scope);
   const limitParam = firstQueryValue(ctx.query.limit);
   if (limitParam !== undefined) {
@@ -778,7 +805,8 @@ async function statusHandler(ctx: Ctx): Promise<void> {
     dev_commands: process.env.ALLOW_DEV_COMMANDS === '1',
     profiler_invulnerability: process.env.ALLOW_DEV_COMMANDS === '1',
     private_realm: process.env.PRIVATE_REALM === '1',
-    private_realm_membership_gear: privateRealmMembershipGearAdvert(),
+    // Stock realms omit this arm (the client reads absent as false).
+    ...(privateRealmMembershipGearAdvert() ? { private_realm_membership_gear: true } : {}),
   });
 }
 

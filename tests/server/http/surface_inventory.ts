@@ -45,8 +45,9 @@ export type DispatcherLabel = (typeof DISPATCH)[keyof typeof DISPATCH];
 
 // The HTTP methods the dispatchers branch on today. OPTIONS is the CORS
 // preflight short-circuit; PUT exists solely for the map-save route
-// (PUT /api/maps/:id, the v0.20.0 map editor); no route uses PATCH.
-export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'] as const;
+// (PUT /api/maps/:id, the v0.20.0 map editor); PATCH exists solely for the
+// Friend Awards template edit (PATCH /api/custom-award-templates).
+export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'] as const;
 export type HttpMethod = (typeof HTTP_METHODS)[number];
 
 // Auth scope a route requires before it does work. Named so the values are not
@@ -1329,6 +1330,106 @@ export const SURFACE_INVENTORY: readonly SurfaceRoute[] = [
   },
   {
     dispatcher: DISPATCH.mainApi,
+    method: 'PATCH',
+    path: '/api/custom-award-templates',
+    handler: 'server/custom_awards_routes.ts patchTemplateHandler (registry-only RouteDef)',
+    contentType: PROBLEM_JSON,
+    authScope: AUTH_SCOPE.full,
+    limiter: null,
+    requireOwnedExpected: null,
+  },
+  {
+    dispatcher: DISPATCH.mainApi,
+    method: 'GET',
+    path: '/api/custom-award-templates/catalog',
+    handler: 'server/custom_awards_routes.ts catalogTemplatesHandler (registry-only RouteDef)',
+    contentType: PROBLEM_JSON,
+    authScope: AUTH_SCOPE.public,
+    limiter: null,
+    requireOwnedExpected: null,
+  },
+  {
+    dispatcher: DISPATCH.mainApi,
+    method: 'GET',
+    path: '/api/custom-awards/inbox',
+    handler: 'server/custom_awards_routes.ts inboxHandler (registry-only RouteDef)',
+    contentType: PROBLEM_JSON,
+    authScope: AUTH_SCOPE.bearer,
+    limiter: null,
+    requireOwnedExpected: null,
+  },
+  {
+    dispatcher: DISPATCH.mainApi,
+    method: 'GET',
+    path: '/api/custom-awards/activity',
+    handler: 'server/custom_awards_routes.ts activityHandler (registry-only RouteDef)',
+    contentType: PROBLEM_JSON,
+    authScope: AUTH_SCOPE.bearer,
+    limiter: null,
+    requireOwnedExpected: null,
+  },
+  {
+    dispatcher: DISPATCH.mainApi,
+    method: 'GET',
+    path: '/api/custom-award-recipients',
+    handler: 'server/custom_awards_routes.ts listRecipientsHandler (registry-only RouteDef)',
+    contentType: PROBLEM_JSON,
+    authScope: AUTH_SCOPE.bearer,
+    limiter: null,
+    requireOwnedExpected: null,
+  },
+  {
+    dispatcher: DISPATCH.mainApi,
+    method: 'GET',
+    path: '/api/friend-awards/hall',
+    handler: 'server/friend_awards_hall_routes.ts hallHandler (registry-only RouteDef)',
+    contentType: PROBLEM_JSON,
+    authScope: AUTH_SCOPE.public,
+    limiter: null,
+    requireOwnedExpected: null,
+  },
+  {
+    dispatcher: DISPATCH.mainApi,
+    method: 'POST',
+    path: '/api/custom-awards/visibility',
+    handler: 'server/custom_awards_routes.ts visibilityHandler (registry-only RouteDef)',
+    contentType: PROBLEM_JSON,
+    authScope: AUTH_SCOPE.full,
+    limiter: null,
+    requireOwnedExpected: null,
+  },
+  {
+    dispatcher: DISPATCH.mainApi,
+    method: 'POST',
+    path: '/api/account/portrait',
+    handler: 'server/account_portrait_routes.ts uploadHandler (registry-only RouteDef)',
+    contentType: PROBLEM_JSON,
+    authScope: AUTH_SCOPE.full,
+    limiter: 'ASSET_UPLOAD_POLICY',
+    requireOwnedExpected: null,
+  },
+  {
+    dispatcher: DISPATCH.mainApi,
+    method: 'GET',
+    path: '/api/account/portrait',
+    handler: 'server/account_portrait_routes.ts portraitSelfHandler (registry-only RouteDef)',
+    contentType: PROBLEM_JSON,
+    authScope: AUTH_SCOPE.full,
+    limiter: null,
+    requireOwnedExpected: null,
+  },
+  {
+    dispatcher: DISPATCH.mainApi,
+    method: 'GET',
+    path: '/api/account/portrait/:accountId',
+    handler: 'server/account_portrait_routes.ts portraitByIdHandler (registry-only RouteDef)',
+    contentType: BINARY,
+    authScope: AUTH_SCOPE.public,
+    limiter: 'publicReadRateLimited',
+    requireOwnedExpected: REQUIRE_OWNED.publicRead,
+  },
+  {
+    dispatcher: DISPATCH.mainApi,
     method: 'POST',
     path: '/api/custom-awards/reject',
     handler: 'server/custom_awards_routes.ts rejectHandler (registry-only RouteDef)',
@@ -1396,6 +1497,16 @@ export const SURFACE_INVENTORY: readonly SurfaceRoute[] = [
     authScope: AUTH_SCOPE.bearer,
     limiter: null,
     requireOwnedExpected: null,
+  },
+  {
+    dispatcher: DISPATCH.mainApi,
+    method: 'GET',
+    path: '/api/friend-awards/sounds/:key',
+    handler: 'server/friend_award_sound_routes.ts soundHandler (registry-only RouteDef)',
+    contentType: BINARY,
+    authScope: AUTH_SCOPE.public,
+    limiter: 'publicReadRateLimited',
+    requireOwnedExpected: REQUIRE_OWNED.publicRead,
   },
   // The queue-pop Discord DM opt-in toggle (server/discord_queue_pings.ts):
   // the deeds broadcasts pair's shape exactly (read-tier GET, full-scope POST).

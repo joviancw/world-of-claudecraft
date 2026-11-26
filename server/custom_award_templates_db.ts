@@ -2,6 +2,12 @@
 // to other players (server/custom_award_grant.ts).
 
 import type { Pool } from 'pg';
+import {
+  catalogShowsDescription,
+  catalogVisibilityFromRow,
+} from '../src/sim/custom_award_catalog_visibility';
+import type { CustomAwardVisibility } from '../src/sim/custom_award_visibility';
+import { parseCustomAwardVisibility } from '../src/sim/custom_award_visibility';
 
 export const CUSTOM_AWARD_TEMPLATES_SCHEMA = `
 CREATE TABLE IF NOT EXISTS custom_award_templates (
@@ -43,7 +49,47 @@ CREATE UNIQUE INDEX IF NOT EXISTS custom_award_templates_account_title
 CREATE INDEX IF NOT EXISTS custom_award_templates_account_time
   ON custom_award_templates (owner_account_id, created_at DESC)
   WHERE owner_account_id IS NOT NULL;
+ALTER TABLE custom_award_templates ADD COLUMN IF NOT EXISTS default_visibility TEXT NOT NULL DEFAULT 'full';
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'custom_award_templates_default_visibility_check'
+  ) THEN
+    ALTER TABLE custom_award_templates
+      ADD CONSTRAINT custom_award_templates_default_visibility_check
+      CHECK (default_visibility IN ('full', 'title_only', 'secret'));
+  END IF;
+END$$;
+ALTER TABLE custom_award_templates ADD COLUMN IF NOT EXISTS alert_sound_status TEXT NOT NULL DEFAULT 'pending';
+ALTER TABLE custom_award_templates ADD COLUMN IF NOT EXISTS alert_sound_catalog_id TEXT;
+ALTER TABLE custom_award_templates ADD COLUMN IF NOT EXISTS alert_sound_storage_key TEXT;
+ALTER TABLE custom_award_templates ADD COLUMN IF NOT EXISTS alert_sound_picked_at TIMESTAMPTZ;
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'custom_award_templates_alert_sound_status_check'
+  ) THEN
+    ALTER TABLE custom_award_templates
+      ADD CONSTRAINT custom_award_templates_alert_sound_status_check
+      CHECK (alert_sound_status IN ('pending', 'ready', 'failed'));
+  END IF;
+END$$;
 `;
+
+export const SET_CUSTOM_AWARD_TEMPLATE_ALERT_SOUND_SQL = `
+UPDATE custom_award_templates
+SET alert_sound_status = $2::text,
+    alert_sound_catalog_id = $3::text,
+    alert_sound_storage_key = $4::text,
+    alert_sound_picked_at = CASE WHEN $2::text = 'ready' THEN now() ELSE alert_sound_picked_at END
+WHERE id = $1`;
+
+/** Catalog ids of clips other templates already own: a new pick must not reuse them. */
+export const LIST_USED_ALERT_SOUND_IDS_SQL = `
+SELECT DISTINCT alert_sound_catalog_id
+FROM custom_award_templates
+WHERE realm = $1 AND id <> $2
+  AND alert_sound_status = 'ready' AND alert_sound_catalog_id IS NOT NULL`;
 
 const GRANTS_USED_SUBQUERY = `(
   SELECT count(*)::int FROM custom_awards a
@@ -51,8 +97,9 @@ const GRANTS_USED_SUBQUERY = `(
 )`;
 
 export const LIST_CUSTOM_AWARD_TEMPLATES_SQL = `
-SELECT id, title, description, is_public, max_grants,
+SELECT id, title, description, is_public, default_visibility, max_grants,
        ${GRANTS_USED_SUBQUERY} AS grants_used,
+       alert_sound_status, alert_sound_storage_key,
        created_at
 FROM custom_award_templates
 WHERE owner_character_id = $1
@@ -60,18 +107,39 @@ ORDER BY created_at DESC, id DESC
 LIMIT 100`;
 
 export const LIST_CUSTOM_AWARD_TEMPLATES_FOR_ACCOUNT_SQL = `
-SELECT id, title, description, is_public, max_grants,
+SELECT id, title, description, is_public, default_visibility, max_grants,
        ${GRANTS_USED_SUBQUERY} AS grants_used,
+       alert_sound_status, alert_sound_storage_key,
        created_at
 FROM custom_award_templates
 WHERE owner_account_id = $1 AND realm = $2
 ORDER BY created_at DESC, id DESC
 LIMIT 100`;
 
+// Who earned this template (newest first, bounded): the catalog shows them. An
+// award a recipient hid or set secret stays off the public list.
+export const CATALOG_RECIPIENTS_PER_TEMPLATE = 25;
+
+const CATALOG_RECIPIENTS_SUBQUERY = `(
+  SELECT COALESCE(array_agg(x.name ORDER BY x.created_at DESC, x.id DESC), ARRAY[]::text[])
+  FROM (
+    SELECT rc.name, a.created_at, a.id
+    FROM custom_awards a
+    JOIN characters rc ON rc.id = a.recipient_character_id
+    WHERE a.template_id = t.id AND NOT a.rejected
+      AND COALESCE(a.visibility, CASE WHEN a.hidden THEN 'secret' ELSE 'full' END) <> 'secret'
+    ORDER BY a.created_at DESC, a.id DESC
+    LIMIT ${CATALOG_RECIPIENTS_PER_TEMPLATE}
+  ) x
+)`;
+
 export const LIST_CUSTOM_AWARD_CATALOG_SQL = `
-SELECT t.id, t.title, t.description, t.max_grants, t.created_at,
+SELECT t.id, t.title, t.description, t.default_visibility, t.max_grants, t.created_at,
        (SELECT count(*)::int FROM custom_awards a WHERE a.template_id = t.id AND NOT a.rejected) AS grants_used,
-       c.name AS author_name
+       c.name AS author_name,
+       ${CATALOG_RECIPIENTS_SUBQUERY} AS recipients,
+       t.alert_sound_status,
+       CASE WHEN t.alert_sound_status = 'ready' THEN t.alert_sound_storage_key ELSE NULL END AS alert_sound_storage_key
 FROM custom_award_templates t
 JOIN characters c ON c.id = t.owner_character_id
 WHERE t.realm = $1 AND t.is_public
@@ -87,9 +155,9 @@ owned AS (
   WHERE owner_account_id = (SELECT account_id FROM acct)
 )
 INSERT INTO custom_award_templates
-  (realm, owner_character_id, owner_account_id, title, title_key, description, is_public, max_grants)
-SELECT $2, $1, acct.account_id, $3, $4, $5, $6, $7 FROM acct, owned
-WHERE owned.n < $8
+  (realm, owner_character_id, owner_account_id, title, title_key, description, is_public, max_grants, default_visibility)
+SELECT $2, $1, acct.account_id, $3, $4, $5, $6, $7, $8 FROM acct, owned
+WHERE owned.n < $9
 ON CONFLICT (owner_account_id, title_key) WHERE owner_account_id IS NOT NULL DO NOTHING
 RETURNING id`;
 
@@ -97,7 +165,7 @@ export const DELETE_CUSTOM_AWARD_TEMPLATE_SQL = `
 DELETE FROM custom_award_templates WHERE id = $1 AND owner_account_id = $2 RETURNING id`;
 
 export const GET_CUSTOM_AWARD_TEMPLATE_SQL = `
-SELECT id, title, title_key, description, is_public, max_grants,
+SELECT id, title, title_key, description, is_public, default_visibility, max_grants,
        (SELECT count(*)::int FROM custom_awards a WHERE a.template_id = custom_award_templates.id AND NOT a.rejected) AS grants_used
 FROM custom_award_templates
 WHERE id = $1 AND owner_account_id = $2`;
@@ -105,7 +173,8 @@ WHERE id = $1 AND owner_account_id = $2`;
 export const PATCH_CUSTOM_AWARD_TEMPLATE_SQL = `
 UPDATE custom_award_templates
 SET is_public = COALESCE($3::boolean, is_public),
-    max_grants = CASE WHEN $5::boolean THEN $4::int ELSE max_grants END
+    max_grants = CASE WHEN $5::boolean THEN $4::int ELSE max_grants END,
+    default_visibility = COALESCE($6::text, default_visibility)
 WHERE id = $1 AND owner_account_id = $2
   AND (
     NOT $5::boolean
@@ -141,13 +210,24 @@ export type CustomAwardTemplatePatchResult =
   | 'locked'
   | 'duplicate';
 
+export type FriendAwardTemplateAlertSoundStatus = 'pending' | 'ready' | 'failed';
+
+function parseTemplateAlertSoundStatus(raw: unknown): FriendAwardTemplateAlertSoundStatus {
+  const s = typeof raw === 'string' ? raw : '';
+  if (s === 'ready' || s === 'failed') return s;
+  return 'pending';
+}
+
 export interface CustomAwardTemplateRow {
   id: number;
   title: string;
   description: string;
   isPublic: boolean;
+  defaultVisibility: CustomAwardVisibility;
   maxGrants: number | null;
   grantsUsed: number;
+  alertSoundStatus: FriendAwardTemplateAlertSoundStatus;
+  alertSoundStorageKey: string | null;
   createdAt: number;
 }
 
@@ -158,6 +238,10 @@ export interface CustomAwardCatalogRow {
   authorName: string;
   maxGrants: number | null;
   grantsUsed: number;
+  /** Character names that earned it (public ones only, newest first). */
+  recipients: string[];
+  alertSoundStatus: FriendAwardTemplateAlertSoundStatus;
+  alertSoundStorageKey: string | null;
   createdAt: number;
 }
 
@@ -167,6 +251,7 @@ export interface CustomAwardTemplateRecord {
   titleKey: string;
   description: string;
   isPublic: boolean;
+  defaultVisibility: CustomAwardVisibility;
   maxGrants: number | null;
   grantsUsed: number;
 }
@@ -182,13 +267,23 @@ export interface CustomAwardTemplatesStore {
     description: string,
     isPublic: boolean,
     maxGrants: number | null,
+    defaultVisibility: CustomAwardVisibility,
     maxPerOwner: number,
-  ): Promise<'ok' | 'duplicate' | 'capped'>;
+  ): Promise<{ kind: 'ok'; id: number } | { kind: 'duplicate' } | { kind: 'capped' }>;
+  setAlertSoundStatus(
+    templateId: number,
+    status: 'pending' | 'ready' | 'failed',
+    catalogId: string | null,
+    storageKey: string | null,
+  ): Promise<void>;
+  /** Sound catalog ids already assigned to other templates (excluding this one). */
+  listUsedAlertSoundIds(excludeTemplateId: number): Promise<string[]>;
   patch(
     ownerAccountId: number,
     templateId: number,
     fields: {
       isPublic?: boolean | null;
+      defaultVisibility?: CustomAwardVisibility | null;
       maxGrants?: number | null;
       title?: string;
       description?: string;
@@ -201,23 +296,31 @@ export interface CustomAwardTemplatesStore {
 function rowToTemplate(r: Record<string, unknown>): CustomAwardTemplateRow {
   const maxRaw = r.max_grants;
   const maxGrants =
-    maxRaw === null || maxRaw === undefined
-      ? null
-      : Number(maxRaw) > 0
-        ? Number(maxRaw)
-        : null;
+    maxRaw === null || maxRaw === undefined ? null : Number(maxRaw) > 0 ? Number(maxRaw) : null;
+  const storedVisibility =
+    parseCustomAwardVisibility(r.default_visibility) ?? ('full' as CustomAwardVisibility);
+  const isPublic = r.is_public === true;
   return {
     id: Number(r.id),
     title: String(r.title),
     description: String(r.description),
-    isPublic: r.is_public === true,
+    isPublic,
+    defaultVisibility: catalogVisibilityFromRow(isPublic, storedVisibility),
     maxGrants,
     grantsUsed: Number(r.grants_used ?? 0),
+    alertSoundStatus: parseTemplateAlertSoundStatus(r.alert_sound_status),
+    alertSoundStorageKey:
+      typeof r.alert_sound_storage_key === 'string' && r.alert_sound_storage_key.trim() !== ''
+        ? r.alert_sound_storage_key.trim()
+        : null,
     createdAt: new Date(r.created_at as string).getTime(),
   };
 }
 
-export function customAwardTemplatesStore(getPool: () => Pool, realm: string): CustomAwardTemplatesStore {
+export function customAwardTemplatesStore(
+  getPool: () => Pool,
+  realm: string,
+): CustomAwardTemplatesStore {
   return {
     async listFor(ownerCharacterId) {
       const { rows } = await getPool().query(LIST_CUSTOM_AWARD_TEMPLATES_SQL, [ownerCharacterId]);
@@ -242,18 +345,46 @@ export function customAwardTemplatesStore(getPool: () => Pool, realm: string): C
             : Number(maxRaw) > 0
               ? Number(maxRaw)
               : null;
+        const catalogVisibility = catalogVisibilityFromRow(
+          true,
+          parseCustomAwardVisibility(r.default_visibility) ?? ('full' as CustomAwardVisibility),
+        );
+        const grantsUsed = Number(r.grants_used ?? 0);
+        const description = catalogShowsDescription(catalogVisibility, grantsUsed)
+          ? String(r.description)
+          : '';
+        const recipients = Array.isArray(r.recipients)
+          ? (r.recipients as unknown[]).filter(
+              (n): n is string => typeof n === 'string' && n !== '',
+            )
+          : [];
+        const keyRaw = r.alert_sound_storage_key;
+        const alertSoundStorageKey =
+          typeof keyRaw === 'string' && keyRaw.trim() !== '' ? keyRaw.trim() : null;
         return {
           id: Number(r.id),
           title: String(r.title),
-          description: String(r.description),
+          description,
           authorName: String(r.author_name ?? ''),
           maxGrants,
-          grantsUsed: Number(r.grants_used ?? 0),
+          grantsUsed,
+          recipients,
+          alertSoundStatus: parseTemplateAlertSoundStatus(r.alert_sound_status),
+          alertSoundStorageKey,
           createdAt: new Date(r.created_at as string).getTime(),
         };
       });
     },
-    async create(ownerCharacterId, title, titleKey, description, isPublic, maxGrants, maxPerOwner) {
+    async create(
+      ownerCharacterId,
+      title,
+      titleKey,
+      description,
+      isPublic,
+      maxGrants,
+      defaultVisibility,
+      maxPerOwner,
+    ) {
       const { rows } = await getPool().query(INSERT_CUSTOM_AWARD_TEMPLATE_SQL, [
         ownerCharacterId,
         realm,
@@ -262,16 +393,32 @@ export function customAwardTemplatesStore(getPool: () => Pool, realm: string): C
         description,
         isPublic,
         maxGrants,
+        defaultVisibility,
         maxPerOwner,
       ]);
-      if (rows[0]) return 'ok';
+      if (rows[0]) return { kind: 'ok', id: Number(rows[0].id) };
       const dup = await getPool().query(
         `SELECT 1 FROM custom_award_templates t
          WHERE t.owner_account_id = (SELECT account_id FROM characters WHERE id = $1)
            AND t.title_key = $2 LIMIT 1`,
         [ownerCharacterId, titleKey],
       );
-      return dup.rows[0] ? 'duplicate' : 'capped';
+      return dup.rows[0] ? { kind: 'duplicate' } : { kind: 'capped' };
+    },
+    async setAlertSoundStatus(templateId, status, catalogId, storageKey) {
+      await getPool().query(SET_CUSTOM_AWARD_TEMPLATE_ALERT_SOUND_SQL, [
+        templateId,
+        status,
+        catalogId,
+        storageKey,
+      ]);
+    },
+    async listUsedAlertSoundIds(excludeTemplateId) {
+      const { rows } = await getPool().query(LIST_USED_ALERT_SOUND_IDS_SQL, [
+        realm,
+        excludeTemplateId,
+      ]);
+      return rows.map((r) => String(r.alert_sound_catalog_id));
     },
     async patch(ownerAccountId, templateId, fields) {
       const title = fields.title;
@@ -295,15 +442,18 @@ export function customAwardTemplatesStore(getPool: () => Pool, realm: string): C
         }
       }
       const isPublic = fields.isPublic === undefined ? null : fields.isPublic;
+      const defaultVisibility =
+        fields.defaultVisibility === undefined ? null : fields.defaultVisibility;
       const touchMax = fields.maxGrants !== undefined;
       const maxVal = fields.maxGrants === undefined ? null : fields.maxGrants;
-      if (isPublic !== null || touchMax) {
+      if (isPublic !== null || defaultVisibility !== null || touchMax) {
         const { rows } = await getPool().query(PATCH_CUSTOM_AWARD_TEMPLATE_SQL, [
           templateId,
           ownerAccountId,
           isPublic,
           maxVal,
           touchMax,
+          defaultVisibility,
         ]);
         if (!rows[0]) {
           const exists = await getPool().query(
@@ -316,26 +466,31 @@ export function customAwardTemplatesStore(getPool: () => Pool, realm: string): C
       return 'ok';
     },
     async delete(ownerAccountId, templateId) {
-      const res = await getPool().query(DELETE_CUSTOM_AWARD_TEMPLATE_SQL, [templateId, ownerAccountId]);
+      const res = await getPool().query(DELETE_CUSTOM_AWARD_TEMPLATE_SQL, [
+        templateId,
+        ownerAccountId,
+      ]);
       return (res.rowCount ?? 0) > 0;
     },
     async get(ownerAccountId, templateId) {
-      const { rows } = await getPool().query(GET_CUSTOM_AWARD_TEMPLATE_SQL, [templateId, ownerAccountId]);
+      const { rows } = await getPool().query(GET_CUSTOM_AWARD_TEMPLATE_SQL, [
+        templateId,
+        ownerAccountId,
+      ]);
       const r = rows[0];
       if (!r) return null;
       const maxRaw = r.max_grants;
       const maxGrants =
-        maxRaw === null || maxRaw === undefined
-          ? null
-          : Number(maxRaw) > 0
-            ? Number(maxRaw)
-            : null;
+        maxRaw === null || maxRaw === undefined ? null : Number(maxRaw) > 0 ? Number(maxRaw) : null;
+      const defaultVisibility =
+        parseCustomAwardVisibility(r.default_visibility) ?? ('full' as CustomAwardVisibility);
       return {
         id: Number(r.id),
         title: r.title,
         titleKey: r.title_key,
         description: r.description,
         isPublic: r.is_public === true,
+        defaultVisibility,
         maxGrants,
         grantsUsed: Number(r.grants_used ?? 0),
       };

@@ -610,6 +610,7 @@ export const IWORLD_MEMBERS = [
   { name: 'deedsRarity', kind: 'method' },
   { name: 'deedsRecent', kind: 'method' },
   { name: 'deedsLeaderboard', kind: 'method' },
+  { name: 'patchLeaderboard', kind: 'method' },
   // private-realm player-awarded achievements (null offline)
   { name: 'customAwards', kind: 'data' },
   { name: 'customAwardTemplates', kind: 'data' },
@@ -1034,10 +1035,11 @@ describe('IWORLD_MEMBERS is the pinned IWorld contract (anti-loosening)', () => 
     // Riding ranks (PR 4390) add one method over the release: 466/140/329.
     // The portrait menu's unappliedDungeonDifficulty (method, PR 4625) adds one
     // more: 471/140/331. The private realm's customAwards (data) makes 472/141/331;
-    // customAwardTemplates makes 473/142/331.
-    expect(IWORLD_MEMBERS.length).toBe(473);
+    // customAwardTemplates makes 473/142/331. The Friend Awards patch
+    // scoreboard's patchLeaderboard (method) makes 474/142/332.
+    expect(IWORLD_MEMBERS.length).toBe(474);
     expect(DATA_MEMBERS.length).toBe(142);
-    expect(METHOD_MEMBERS.length).toBe(331);
+    expect(METHOD_MEMBERS.length).toBe(332);
   });
   it('has no duplicate member names', () => {
     const names = IWORLD_MEMBERS.map((m) => m.name);
@@ -1344,6 +1346,7 @@ describe('IWORLD_MEMBERS is the pinned IWorld contract (anti-loosening)', () => 
       'partyLeave',
       'partyPromote',
       'partyTradeMsRemaining',
+      'patchLeaderboard',
       'pendingBuddies',
       'perfectItem',
       'perfectingInfo',
@@ -1875,6 +1878,7 @@ describe('IWORLD_MEMBERS is the pinned IWorld contract (anti-loosening)', () => 
       'partyLeave',
       'partyPromote',
       'partyTradeMsRemaining',
+      'patchLeaderboard',
       'pendingBuddies',
       'perfectItem',
       'perfectingInfo',
@@ -2681,6 +2685,7 @@ const FACET_DEEDS = [
   'deedsRarity',
   'deedsRecent',
   'deedsLeaderboard',
+  'patchLeaderboard',
   'customAwards',
   'customAwardTemplates',
 ] as const satisfies readonly (keyof IWorldDeeds)[];
@@ -2829,6 +2834,8 @@ describe('W1: aggregate IWorld member set equals the disjoint union of the facet
     const facetFiles = tsFilesUnder(fileURLToPath(new URL('../src/world_api', import.meta.url)))
       .map((f) => f.file.replace(/\.ts$/, ''))
       .filter((f) => f !== 'appearance')
+      // Type-only wire shapes (no IWorld members): the public friend-awards board rows.
+      .filter((f) => f !== 'friend_awards' && f !== 'friend_awards_hall')
       .sort();
     // Keys are camelCase, files snake_case; the conversion is mechanical.
     const keys = Object.keys(FACET_MEMBER_ARRAYS)
@@ -2897,8 +2904,8 @@ describe('W1: aggregate IWorld member set equals the disjoint union of the facet
     // adds resting (data) and sitOnSeat (the seating facet's method).
     // Plus Lantern Hall's guildContracts and buyGuildCosmetic, the riding
     // ranks method (PR 4390) and unappliedDungeonDifficulty (PR 4625).
-    expect(union.length, 'union size before dedup (catches a duplicated member)').toBe(473);
-    expect(new Set(union).size, 'union size after dedup (catches a duplicated member)').toBe(473);
+    expect(union.length, 'union size before dedup (catches a duplicated member)').toBe(474);
+    expect(new Set(union).size, 'union size after dedup (catches a duplicated member)').toBe(474);
     const sortedUnion = [...union].sort();
     const pinned = IWORLD_MEMBERS.map((m) => m.name).sort();
     expect(sortedUnion).toEqual(pinned);

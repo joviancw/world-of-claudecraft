@@ -4,6 +4,7 @@ import type {
   DevLeaderboardEntry,
   GuildLeaderboardEntry,
   LeaderboardEntry,
+  PatchLeaderboardEntry,
 } from '../world_api';
 import type { GuildBoardCategory } from './guild_board_category';
 
@@ -63,6 +64,11 @@ export type DevLeaderboardPage = RankedPage<DevLeaderboardEntry>;
 // sets it, the route builder does.
 export type DeedsLeaderboardPage = RankedPage<DeedsLeaderboardEntry> & {
   self?: DeedsLeaderboardSelf;
+};
+
+export type PatchLeaderboardPage = RankedPage<PatchLeaderboardEntry> & {
+  board: 'patch';
+  metric: 'patchScore';
 };
 
 // Slice `entries` (already sorted, rank ascending) into a single page. The
@@ -130,4 +136,13 @@ export function paginateDeedsLeaderboard(
   requestedPageSize: number = LEADERBOARD_PAGE_SIZE,
 ): DeedsLeaderboardPage {
   return paginateRanked(entries, requestedPage, requestedPageSize);
+}
+
+export function paginatePatchLeaderboard(
+  entries: readonly PatchLeaderboardEntry[],
+  requestedPage: number,
+  requestedPageSize: number = LEADERBOARD_PAGE_SIZE,
+): PatchLeaderboardPage {
+  const slice = paginateRanked(entries, requestedPage, requestedPageSize);
+  return { board: 'patch', metric: 'patchScore', ...slice };
 }

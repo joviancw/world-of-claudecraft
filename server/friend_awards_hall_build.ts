@@ -4,14 +4,22 @@
 export interface FriendAwardsHallSourceRow {
   accountId: number;
   recipientName: string;
+  id: number;
   title: string;
+  description: string;
   giverName: string;
+  alertSoundStorageKey: string | null;
+  createdAt: number;
 }
 
 export interface FriendAwardsHallAward {
+  id: number;
   title: string;
+  description: string;
   giverName: string;
   recipientName: string;
+  alertSoundStorageKey: string | null;
+  createdAt: number;
 }
 
 export interface FriendAwardsHallEntry {
@@ -38,9 +46,13 @@ export function buildFriendAwardsHallEntries(
       byAccount.set(accountId, entry);
     }
     entry.awards.push({
+      id: row.id,
       title,
+      description: row.description.trim(),
       giverName,
       recipientName,
+      alertSoundStorageKey: row.alertSoundStorageKey,
+      createdAt: row.createdAt,
     });
     entry.awardCount += 1;
   }

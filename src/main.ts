@@ -350,7 +350,6 @@ import {
 import { createSeekerEntitlementSync } from './net/seeker_entitlement_sync';
 import { snapshotAlpha } from './net/snapshot_alpha';
 import { openStripeCheckout } from './net/stripe_checkout';
-import type { WalletOption, WalletPickerMode, WalletPickerResult } from './net/wallet';
 import { resolveWalletCapability } from './net/wallet_capability';
 import { installWalletResumeHandlers } from './net/wallet_resume';
 import { setArrivalEstablishingShot } from './render/arrival_cover';
@@ -507,6 +506,21 @@ import { ChatCommandMenu } from './ui/chat_command_menu';
 import { CLASS_DETAILS, SIGNATURE_ABILITIES } from './ui/class_details_data';
 import { classIconUrl } from './ui/class_icon_art';
 import { claudiumBalanceAddress, currentWocDiscountBps } from './ui/claudium_view';
+import {
+  COMMERCE_CHROME_HIDDEN_BODY_CLASS,
+  isCommerceChromeHiddenOnDocument,
+  removeWalletShellChrome,
+  syncCommerceChromeFromPrivateRealmAdvert,
+} from './ui/commerce_chrome_policy';
+import { startCustomAwardGameInbox } from './ui/custom_award_game_inbox';
+import { startCustomAwardHomeInbox } from './ui/custom_award_home_inbox';
+import {
+  pokeCustomAwardGameInbox,
+  pokeCustomAwardHomeInbox,
+  pokeCustomAwardRealmActivity,
+} from './ui/custom_award_notify_poke';
+import { startCustomAwardRealmActivity } from './ui/custom_award_realm_activity';
+import { clearCustomAwardShellReveal } from './ui/custom_award_shell_reveal';
 import { isDevGuiCommand } from './ui/dev_command_view';
 import { devTierByIndex, devTierDisplayName } from './ui/dev_tier';
 import {
@@ -529,8 +543,9 @@ import { showEntryGuardBanner } from './ui/entry_guard_banner';
 import { refreshEpicLinkStatus, wireEpicLink } from './ui/epic_link';
 import { esc } from './ui/esc';
 import { showFatalOverlay } from './ui/fatal_overlay_controller';
-import { FocusManager, type FocusTrapHandle } from './ui/focus_manager';
 import { syncBuildInfo, syncFooterLegalLinks } from './ui/footer_shell';
+import { loadFriendAwardsInto, syncFriendAwardsNavVisible } from './ui/friend_awards_board';
+import { openFriendAwardsHub, switchFriendAwardsTab } from './ui/friend_awards_hub';
 import {
   attachGatherNodeHoverTooltip,
   gatherNodeToolGateFor,
@@ -542,14 +557,11 @@ import {
 } from './ui/graphics_choice_core';
 import { promptGraphicsChoiceOnFirstLogin } from './ui/graphics_choice_prompt';
 import { installGraphicsRestoreNote } from './ui/graphics_restore_note_controller';
-import { syncFriendAwardsNavVisible } from './ui/friend_awards_board';
-import { startCustomAwardGameInbox } from './ui/custom_award_game_inbox';
-import { startCustomAwardHomeInbox } from './ui/custom_award_home_inbox';
-import { startCustomAwardRealmActivity } from './ui/custom_award_realm_activity';
-import { clearCustomAwardShellReveal } from './ui/custom_award_shell_reveal';
-import { pokeCustomAwardHomeInbox, pokeCustomAwardRealmActivity } from './ui/custom_award_notify_poke';
-import { openFriendAwardsHub, switchFriendAwardsTab } from './ui/friend_awards_hub';
 import { loadHighscoresInto } from './ui/highscore_board';
+import {
+  installHomepageHeaderReserveSync,
+  syncHomepageHeaderReserve,
+} from './ui/homepage_header_reserve';
 import { type ClaudiumHooks, Hud } from './ui/hud';
 import { resolveActionBarVisibility } from './ui/hud/action_bar/action_bar_visibility_core';
 import { autosizeChatInput } from './ui/hud/chat/chat_input_autosize';
@@ -601,27 +613,17 @@ import { PerfOverlay } from './ui/perf_overlay';
 import { type PerfOverlayConfig, PerfOverlayConfigStore } from './ui/perf_overlay_config';
 import { buildPerfOverlayView, FrameMeter } from './ui/perf_overlay_model';
 import { hydratePortraits, portraitChipHtml } from './ui/portrait_chip';
-import { hideReconnectOverlay, showReconnectOverlay } from './ui/reconnect_overlay';
-import { createSpectateBadge } from './ui/spectate_badge';
-import { refreshStartSkinPickerPortraits } from './ui/start_skin_picker_portraits';
-import { refreshSteamLinkStatus, wireSteamLink } from './ui/steam_link';
-import {
-  COMMERCE_CHROME_HIDDEN_BODY_CLASS,
-  isCommerceChromeHiddenOnDocument,
-  removeWalletShellChrome,
-  syncCommerceChromeFromPrivateRealmAdvert,
-} from './ui/commerce_chrome_policy';
 import { syncMembershipGearClaimsFromStatus } from './ui/private_realm_membership_gear';
-import { syncPrivateRealmWeekendFromStatus } from './ui/private_realm_weekend_ui';
-import {
-  installHomepageHeaderReserveSync,
-  syncHomepageHeaderReserve,
-} from './ui/homepage_header_reserve';
 import {
   loadGamingWeekendCharselectNewsInto,
   loadGamingWeekendNewsInto,
   paintGamingWeekendNewsPageChrome,
 } from './ui/private_realm_weekend_news';
+import { syncPrivateRealmWeekendFromStatus } from './ui/private_realm_weekend_ui';
+import { hideReconnectOverlay, showReconnectOverlay } from './ui/reconnect_overlay';
+import { createSpectateBadge } from './ui/spectate_badge';
+import { refreshStartSkinPickerPortraits } from './ui/start_skin_picker_portraits';
+import { refreshSteamLinkStatus, wireSteamLink } from './ui/steam_link';
 import { shouldShowStorePromo } from './ui/store_promo_card';
 import { talentRowOptionIconRef } from './ui/talent_icons';
 import { type PresetId, type ThemeKnob, ThemeStore } from './ui/theme';
@@ -644,6 +646,7 @@ import {
 } from './ui/wallet_balance';
 import { claudiumCheckoutErrorText } from './ui/wallet_bridge_reason_text';
 import { buildWalletConnectionView } from './ui/wallet_connection_view';
+import { showWalletPicker, walletFocusManager } from './ui/wallet_picker_modal';
 import {
   acquireWalletReauth,
   needsWalletReauth,
@@ -1574,9 +1577,10 @@ async function startGame(
       stopCustomAwardGameInbox = startCustomAwardGameInbox({
         inWorld: () => document.body.classList.contains('game-active'),
         token: () => api.token,
+        username: () => api.username,
         base: () => api.base,
         characterId: () => online.characterId,
-        onRows: (rows) => hud.deliverCustomAwardInboxRows(rows),
+        onRows: (rows) => hud.customAwards.inboxRows(rows),
       });
     }
     syncCustomAwardHomeInbox();
@@ -5229,6 +5233,7 @@ function syncCustomAwardRealmActivity(): void {
     base: () => api.base,
     signedIn: () => Boolean(api.token),
     hud: () => customAwardActivityHud,
+    ownedCharacterIds: async () => (await api.characters()).map((c) => c.id),
   });
 }
 function syncCustomAwardHomeInbox(): void {
@@ -5240,9 +5245,10 @@ function syncCustomAwardHomeInbox(): void {
     token: () => api.token,
     base: () => api.base,
     shellActive: () => !document.body.classList.contains('game-active'),
+    ownedCharacterIds: async () => (await api.characters()).map((c) => c.id),
     onOpenMine: () => {
       switchMainView('#friend-awards-view');
-          switchFriendAwardsTab('earned', api);
+      switchFriendAwardsTab('earned', api);
     },
   });
 }
@@ -5802,6 +5808,7 @@ function enterLoggedInChrome(): void {
   window.setTimeout(() => {
     pokeCustomAwardRealmActivity();
     pokeCustomAwardHomeInbox();
+    pokeCustomAwardGameInbox();
   }, 400);
 }
 
@@ -7423,9 +7430,10 @@ async function changeLanguage(
 // the way the news feed was; this call site only supplies the host + fetcher.
 async function loadHighscores(): Promise<void> {
   await loadHighscoresInto($('#hs-leaderboard'), () => api.leaderboard('global', 100));
+  await loadFriendAwardsInto($('#fa-hall'), () => api.friendAwardsHall(), api.base);
 }
 
-async function loadFriendAwardsHall(): Promise<void> {
+async function loadFriendAwardsHubPage(): Promise<void> {
   await openFriendAwardsHub(api, 'browse');
 }
 
@@ -7609,198 +7617,6 @@ const shortenAddress = (a: string): string => `${a.slice(0, 4)}…${a.slice(-4)}
 const formatWoc = (n: number): string => formatNumber(n, { maximumFractionDigits: 2 });
 const walletBalanceText = (n: number): string =>
   t('wallet.balanceAmount', { amount: formatWoc(n) });
-let walletPickerModal: HTMLDivElement | null = null;
-let walletPickerResolve: ((result: WalletPickerResult) => void) | null = null;
-// One module-local FocusManager INSTANCE for the pre-game wallet-picker modal:
-// the shared focus-trap implementation, not a second hand-rolled one. It is an instance, NOT
-// a module singleton exported from focus_manager, mirroring
-// how Hud owns its own FocusManager; the pre-game shell cannot reach Hud's private instance, so
-// a dedicated instance is the correct unification. It owns trap + focus-first + return-to-opener
-// only; this modal keeps its OWN Escape + backdrop-click close (below) because the manager
-// deliberately owns no Escape and the wallet picker is not a hud.closeAll window.
-const walletFocusManager = new FocusManager();
-let walletPickerFocusHandle: FocusTrapHandle | null = null;
-// The control that opened the picker, captured on the FIRST open and preserved across a
-// re-entrant re-open so closing the (re-)opened modal still returns focus to where the flow
-// started. The re-entrant close detaches the prior modal (dropping focus to document.body), so
-// re-reading document.activeElement at the new open would record body, not the real opener.
-let walletPickerOpener: HTMLElement | null = null;
-
-function closeWalletPicker(result: WalletPickerResult, returnFocus = true): void {
-  const modal = walletPickerModal;
-  const resolve = walletPickerResolve;
-  const focusHandle = walletPickerFocusHandle;
-  walletPickerModal = null;
-  walletPickerResolve = null;
-  walletPickerFocusHandle = null;
-  if (modal) modal.remove();
-  // Return focus to the opener through the shared FocusManager (replacing the manual
-  // returnFocus.focus()): release(true) pops the trap and refocuses the recorded opener. The
-  // re-entrant re-open path passes returnFocus=false so the FocusManager's deferred opener
-  // focus cannot land AFTER (and steal focus from) the new modal's synchronous initial focus;
-  // the original opener is preserved separately in walletPickerOpener for the eventual real
-  // close. Drop that recorded opener only on a real (returnFocus=true) close so a re-opened
-  // picker still returns to where the flow started.
-  focusHandle?.release(returnFocus);
-  if (returnFocus) walletPickerOpener = null;
-  if (resolve) resolve(result);
-}
-
-// The wallet picker uses the shared src/ui/focus_manager FocusManager, so there
-// is ONE focus-trap implementation. It keeps its own Escape + backdrop-click close because the
-// manager owns no Escape and this is a pre-game shell modal, not a hud.closeAll window; the
-// FocusManager is a module-local INSTANCE, never a module singleton.
-function showWalletPicker(
-  wallets: readonly WalletOption[],
-  selectedId: string | null,
-  mode: WalletPickerMode,
-): Promise<WalletPickerResult> {
-  const reentrant = walletPickerResolve !== null;
-  if (reentrant) closeWalletPicker(null, false);
-  return new Promise<WalletPickerResult>((resolve) => {
-    walletPickerResolve = resolve;
-    // Capture the opener BEFORE focus moves into the modal; the FocusManager returns focus here
-    // on release(). On a re-entrant re-open keep the FIRST opener (the re-entrant close already
-    // detached its modal and dropped focus to body, so re-reading activeElement now would record
-    // body, not the control that started the flow).
-    if (!reentrant) {
-      walletPickerOpener =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    }
-
-    const back = document.createElement('div');
-    back.className = 'modal-backdrop wallet-picker-backdrop';
-    back.id = 'wallet-picker-modal';
-
-    const panel = document.createElement('div');
-    panel.className = 'panel wallet-picker-modal';
-    panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-modal', 'true');
-    panel.setAttribute('aria-labelledby', 'wallet-picker-title');
-    panel.setAttribute(
-      'aria-describedby',
-      mode === 'standalone'
-        ? 'wallet-picker-extension-help'
-        : 'wallet-picker-help wallet-picker-extension-help',
-    );
-
-    const titleRow = document.createElement('div');
-    titleRow.className = 'panel-title';
-    const title = document.createElement('span');
-    title.id = 'wallet-picker-title';
-    title.textContent = t('wallet.connectTitle');
-    const closeBtn = document.createElement('button');
-    closeBtn.type = 'button';
-    closeBtn.className = 'x-btn wallet-picker-close';
-    closeBtn.setAttribute('aria-label', t('skinEvent.close'));
-    closeBtn.innerHTML = svgIcon('close');
-    titleRow.append(title, closeBtn);
-
-    const help = document.createElement('p');
-    help.className = 'wallet-picker-help';
-    help.id = 'wallet-picker-help';
-    help.textContent = t('wallet.flowConnect');
-
-    const extensionHelp = document.createElement('p');
-    extensionHelp.className = 'wallet-picker-help wallet-picker-extension-help';
-    extensionHelp.id = 'wallet-picker-extension-help';
-    extensionHelp.textContent = NATIVE_APP
-      ? t('wallet.seekerAppHelp')
-      : mode === 'standalone'
-        ? t('wallet.standaloneAppHelp')
-        : mode === 'mobile'
-          ? t('wallet.mobileAppHelp')
-          : t('wallet.extensionHelp');
-
-    const list = document.createElement('div');
-    list.className = 'wallet-picker-list';
-
-    if (wallets.length === 0 && mode !== 'standalone') {
-      const empty = document.createElement('p');
-      empty.className = 'wallet-picker-empty';
-      empty.textContent = t('wallet.helpDisconnected');
-      list.appendChild(empty);
-    } else {
-      for (const option of wallets) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'wallet-picker-option';
-        button.classList.toggle('selected', option.id === selectedId);
-        button.setAttribute('aria-label', option.name);
-        button.addEventListener('click', () => closeWalletPicker(option.id));
-
-        const icon = document.createElement('img');
-        icon.className = 'wallet-picker-icon';
-        icon.src = option.icon;
-        icon.alt = '';
-        icon.decoding = 'async';
-
-        const text = document.createElement('span');
-        text.className = 'wallet-picker-name';
-        text.textContent = option.name;
-
-        button.append(icon, text);
-        if (option.connected) {
-          const badge = document.createElement('span');
-          badge.className = 'wallet-picker-badge';
-          badge.textContent = t('wallet.appConnected');
-          button.appendChild(badge);
-        }
-        list.appendChild(button);
-      }
-    }
-
-    panel.appendChild(titleRow);
-    if (mode !== 'standalone') panel.appendChild(help);
-    panel.append(extensionHelp, list);
-    if (wallets.some((option) => option.connected)) {
-      const disconnectBtn = document.createElement('button');
-      disconnectBtn.type = 'button';
-      disconnectBtn.className = 'wallet-mini wallet-picker-disconnect';
-      disconnectBtn.title = t('wallet.signOutTitle');
-      disconnectBtn.setAttribute('aria-label', t('wallet.signOutAria'));
-      disconnectBtn.textContent = t('wallet.signOut');
-      disconnectBtn.addEventListener('click', () => {
-        closeWalletPicker({ action: 'disconnect' });
-      });
-      panel.appendChild(disconnectBtn);
-    }
-    back.appendChild(panel);
-    document.body.appendChild(back);
-    walletPickerModal = back;
-    // Install the shared focus trap over the panel: Tab/Shift+Tab cycle + return-to-opener.
-    // This replaces the deleted hand-rolled focusable list + inline Tab cycle, so there is one
-    // focus-trap implementation (the manager re-queries the panel's focusables on each Tab).
-    walletPickerFocusHandle = walletFocusManager.open({
-      root: () => panel,
-      returnFocusTo: walletPickerOpener,
-    });
-
-    const close = () => closeWalletPicker(null);
-    closeBtn.addEventListener('click', close);
-    back.addEventListener('click', (e) => {
-      if (e.target === back) close();
-    });
-    // Keep ONLY the modal's own Escape (the FocusManager owns no Escape, and this is a
-    // pre-game shell modal, not a hud.closeAll window). Tab/Shift+Tab is the shared trap's job.
-    back.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      e.stopPropagation();
-      close();
-    });
-
-    // Initial focus preserved byte-faithfully: the selected option, else the first option,
-    // else the close button. Kept explicit (synchronous) so the initial-focus behavior is
-    // unchanged; the shared manager owns the Tab trap + return-to-opener.
-    const initialFocus =
-      back.querySelector<HTMLElement>('.wallet-picker-option.selected') ??
-      back.querySelector<HTMLElement>('.wallet-picker-option') ??
-      closeBtn;
-    initialFocus.focus();
-  });
-}
-
 function walletAddressLabel(address: string, linked: boolean, balance: number | null): string {
   const short = shortenAddress(address);
   if (balance !== null) {
@@ -9088,7 +8904,7 @@ function wireStartScreens(): Promise<void> {
       if (gated && startScreen) startScreen.style.visibility = '';
     }
   };
-  let localized = ensureLocaleLoaded(bootLang).then(revealLocalized, revealLocalized);
+  const localized = ensureLocaleLoaded(bootLang).then(revealLocalized, revealLocalized);
   // Held Play on the landing page replays on BOOT_SPLASH_OWNED; when a session is
   // restored, that signal must not run until revalidation finishes so Play does not
   // call enterRealmFlow with a token that is about to be cleared.
@@ -10166,7 +9982,7 @@ function wireStartScreens(): Promise<void> {
   });
   setupNavBtn(navBtnFriendAwards, '#friend-awards-view', () => {
     switchMainView('#friend-awards-view');
-    void loadFriendAwardsHall();
+    void loadFriendAwardsHubPage();
   });
   // The wiki is the curated guide SPA at /wiki (its own page), so this nav item
   // opens separately so the player's login state remains in this tab.
@@ -10916,6 +10732,7 @@ if (editorPlaytest) {
   void startOffline('warrior', 'Balgath', 0);
 } else {
   startSitePresence('home');
+  initAudioOnFirstGesture();
   const localized = wireStartScreens();
   initHomepageMusic();
   void liftBootSplashWhenReady({ landing: true, localized, fadeMs: loadingCurtainFadeDelayMs() });

@@ -1420,9 +1420,21 @@ export default defineConfig({
     // a dummy here to keep the suite runnable in plain Node. Unit tests never open
     // a connection (the pg Pool connects only on first query, and db-touching tests
     // use FakeDb/mocks), and a real DATABASE_URL from the shell still wins.
+    //
+    // The same hermeticity applies to the realm-policy switches: server/env.ts
+    // loads the operator's local .env (a friends-realm dev setup runs
+    // PRIVATE_REALM=1 and ALLOW_DEV_COMMANDS=1) and never overwrites a key that is
+    // already defined, so pinning them here (empty = off) keeps the stock-realm
+    // suites (name screening, signup email policy, status goldens) deterministic.
+    // A value exported in the shell still wins, and a test that exercises a
+    // private realm sets its own env.
     env: {
       DATABASE_URL:
         process.env.DATABASE_URL ?? 'postgres://vitest:vitest@127.0.0.1:5433/wocc_vitest_dummy',
+      PRIVATE_REALM: process.env.PRIVATE_REALM ?? '',
+      PRIVATE_REALM_ALWAYS_RESTED: process.env.PRIVATE_REALM_ALWAYS_RESTED ?? '',
+      ALLOW_DEV_COMMANDS: process.env.ALLOW_DEV_COMMANDS ?? '',
+      FRIEND_AWARD_SOUNDS_ENABLED: process.env.FRIEND_AWARD_SOUNDS_ENABLED ?? '',
     },
     // happy-dom resolves a relative resource URL against its window origin,
     // which vitest defaults to http://localhost:3000, and then opens a REAL

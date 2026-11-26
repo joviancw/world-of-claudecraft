@@ -22,6 +22,7 @@ import type { ArenaLeaderRow, CharacterRow, CharacterSearchRow } from '../../ser
 import {
   ARENA_LEADERBOARD_LIMIT,
   buildDeedsBoard,
+  buildPatchBoard,
   buildDevBoard,
   buildGuildBoard,
   buildLegacyLimitBoard,
@@ -139,6 +140,7 @@ function fakeRuntime(overrides: Partial<LeaderboardRuntime> = {}): LeaderboardRu
     isCharacterOnline: () => false,
     getDevLeaderboard: async () => [],
     getDeedsLeaderboard: async () => [],
+    getPatchLeaderboard: async () => [],
     deedsSelfRank: async () => null,
     getArenaLeaderboard: async () => [],
     getAccountsCreatedCount: async () => 0,
@@ -314,6 +316,22 @@ describe('response builders (convention B deferred: leaders key preserved)', () 
       'title',
     ]);
     expect('accountId' in first).toBe(false);
+  });
+
+  it('buildPatchBoard tags board=patch and paginates', () => {
+    const body = buildPatchBoard(
+      REALM_NAME,
+      [
+        { rank: 1, accountId: 1, displayName: 'Alpha', patchScore: 4 },
+        { rank: 2, accountId: 2, displayName: 'Beta', patchScore: 2 },
+      ],
+      0,
+      50,
+    ) as Record<string, unknown>;
+    expect(body.board).toBe('patch');
+    expect(body.metric).toBe('patchScore');
+    expect(body.scope).toBe('realm');
+    expect((body.leaders as unknown[]).length).toBe(2);
   });
 
   it('buildDeedsBoard attaches the self standing when the route resolved one', () => {

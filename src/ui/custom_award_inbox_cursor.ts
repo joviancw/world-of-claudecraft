@@ -25,3 +25,26 @@ export function inboxCursorKeyForUsername(username: string): string {
 export function inboxCursorKeyForCharacter(characterId: number): string {
   return `woc_friend_award_inbox_since:char:${characterId}`;
 }
+
+/** One cursor per account (shell + every character share the inbox poll). */
+export function readAccountInboxCursor(username: string, characterId?: number | null): number {
+  const keys = [inboxCursorKeyForUsername(username)];
+  if (characterId !== null && characterId !== undefined && characterId > 0) {
+    keys.push(inboxCursorKeyForCharacter(characterId));
+  }
+  let since = 0;
+  for (const key of keys) since = Math.max(since, readInboxCursor(key));
+  return since;
+}
+
+export function writeAccountInboxCursor(
+  username: string,
+  awardId: number,
+  characterId?: number | null,
+): void {
+  const id = Math.max(0, awardId);
+  writeInboxCursor(inboxCursorKeyForUsername(username), id);
+  if (characterId !== null && characterId !== undefined && characterId > 0) {
+    writeInboxCursor(inboxCursorKeyForCharacter(characterId), id);
+  }
+}

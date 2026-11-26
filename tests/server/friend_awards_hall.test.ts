@@ -5,9 +5,36 @@ import { routes } from '../../server/friend_awards_hall_routes';
 describe('buildFriendAwardsHallEntries', () => {
   it('groups by account, sums counts, and sorts by award count', () => {
     const entries = buildFriendAwardsHallEntries([
-      { accountId: 2, recipientName: 'Bob', title: 'B1', giverName: 'Ann' },
-      { accountId: 1, recipientName: 'Al', title: 'A1', giverName: 'Cy' },
-      { accountId: 2, recipientName: 'Bob', title: 'B2', giverName: 'Dee' },
+      {
+        accountId: 2,
+        recipientName: 'Bob',
+        id: 1,
+        title: 'B1',
+        description: '',
+        giverName: 'Ann',
+        alertSoundStorageKey: null,
+        createdAt: 1,
+      },
+      {
+        accountId: 1,
+        recipientName: 'Al',
+        id: 2,
+        title: 'A1',
+        description: '',
+        giverName: 'Cy',
+        alertSoundStorageKey: null,
+        createdAt: 2,
+      },
+      {
+        accountId: 2,
+        recipientName: 'Bob',
+        id: 3,
+        title: 'B2',
+        description: '',
+        giverName: 'Dee',
+        alertSoundStorageKey: null,
+        createdAt: 3,
+      },
     ]);
     expect(entries.map((e) => e.accountId)).toEqual([2, 1]);
     expect(entries[0].awardCount).toBe(2);
@@ -17,8 +44,26 @@ describe('buildFriendAwardsHallEntries', () => {
 
   it('joins character names for one account with multiple recipients', () => {
     const entries = buildFriendAwardsHallEntries([
-      { accountId: 5, recipientName: 'Zed', title: 'Z', giverName: 'Q' },
-      { accountId: 5, recipientName: 'Amy', title: 'A', giverName: 'Q' },
+      {
+        accountId: 5,
+        recipientName: 'Zed',
+        id: 4,
+        title: 'Z',
+        description: '',
+        giverName: 'Q',
+        alertSoundStorageKey: null,
+        createdAt: 4,
+      },
+      {
+        accountId: 5,
+        recipientName: 'Amy',
+        id: 5,
+        title: 'A',
+        description: '',
+        giverName: 'Q',
+        alertSoundStorageKey: null,
+        createdAt: 5,
+      },
     ]);
     expect(entries[0].displayName).toBe('Amy, Zed');
     expect(entries[0].awards).toHaveLength(2);

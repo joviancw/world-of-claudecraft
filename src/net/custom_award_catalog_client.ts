@@ -1,6 +1,7 @@
 // Public realm catalog of player-authored award templates (homepage browse).
 
 import { apiUrl } from '../client_origin';
+import { parseFriendAwardAlertSoundStatus } from '../ui/custom_award_sound_pick_status';
 import type { CustomAwardCatalogEntry } from '../world_api/deeds';
 import { coerceAwardCount, coerceMaxGrants } from './custom_award_parse';
 
@@ -20,6 +21,14 @@ function asCatalogEntry(raw: unknown): CustomAwardCatalogEntry | null {
   const usedRaw = r.grantsUsed ?? r.grants_used;
   const maxGrants = coerceMaxGrants(maxRaw);
   const grantsUsed = coerceAwardCount(usedRaw);
+  const alertSoundUrl =
+    typeof r.alertSoundUrl === 'string' && r.alertSoundUrl.trim() !== ''
+      ? r.alertSoundUrl.trim()
+      : undefined;
+  const alertSoundStatus = parseFriendAwardAlertSoundStatus(r.alertSoundStatus);
+  const recipients = Array.isArray(r.recipients)
+    ? r.recipients.filter((n): n is string => typeof n === 'string' && n !== '')
+    : [];
   return {
     id: r.id,
     title: r.title,
@@ -28,7 +37,10 @@ function asCatalogEntry(raw: unknown): CustomAwardCatalogEntry | null {
     maxGrants,
     grantsUsed,
     exhausted: r.exhausted === true,
+    recipients,
     createdAt: r.createdAt,
+    ...(alertSoundUrl ? { alertSoundUrl } : {}),
+    ...(alertSoundStatus ? { alertSoundStatus } : {}),
   };
 }
 

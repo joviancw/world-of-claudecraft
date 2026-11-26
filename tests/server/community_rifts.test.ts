@@ -8,7 +8,10 @@ const riftDb = vi.hoisted(() => ({
   save: vi.fn<(state: unknown) => Promise<void>>(),
 }));
 
-vi.mock('../../server/db', () => ({
+// Partial stub: the real module fills every export the import graph reaches (a
+// guard or seam reads some at load), the entries below override the I/O.
+vi.mock('../../server/db', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../server/db')>()),
   pool: { query: vi.fn(async () => ({ rows: [] })) },
   closePlaySession: vi.fn(async () => {}),
   grantAccountMechChroma: vi.fn(async () => ({ completedQuestIds: [], mechChromaIds: [] })),

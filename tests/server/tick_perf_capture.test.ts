@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 // Mock the db layer so no Postgres is needed; the tick-perf capture lifecycle is
 // pure in-memory state on GameServer.
-vi.mock('../../server/db', () => ({
+// Partial stub: the real module fills every export the import graph reaches (a
+// guard or seam reads some at load), the entries below override the I/O.
+vi.mock('../../server/db', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../server/db')>()),
   pool: { query: vi.fn(async () => ({ rows: [] })) },
   saveCharacterState: vi.fn(async () => {}),
   openPlaySession: vi.fn(async () => 1),

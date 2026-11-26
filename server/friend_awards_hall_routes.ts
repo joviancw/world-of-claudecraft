@@ -3,6 +3,7 @@
 
 import type { Pool } from 'pg';
 import { listRealmFriendAwardsHallRows } from './custom_awards_db';
+import { friendAwardAlertSoundUrlFromStorageKey } from './custom_award_wire';
 import { buildFriendAwardsHallEntries } from './friend_awards_hall_build';
 import type { Ctx, RouteDef } from './http/types';
 import { json } from './http_util';
@@ -20,7 +21,21 @@ async function hallHandler(ctx: Ctx): Promise<void> {
   }
   const db = await import('./db');
   const rows = await listRealmFriendAwardsHallRows(() => db.pool as Pool, REALM);
-  const entries = buildFriendAwardsHallEntries(rows);
+  const entries = buildFriendAwardsHallEntries(rows).map((entry) => ({
+    ...entry,
+    awards: entry.awards.map((award) => {
+      const alertSoundUrl = friendAwardAlertSoundUrlFromStorageKey(award.alertSoundStorageKey);
+      return {
+        id: award.id,
+        title: award.title,
+        description: award.description,
+        giverName: award.giverName,
+        recipientName: award.recipientName,
+        createdAt: award.createdAt,
+        ...(alertSoundUrl ? { alertSoundUrl } : {}),
+      };
+    }),
+  }));
   json(ctx.res, 200, { enabled: true, entries });
 }
 

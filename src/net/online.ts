@@ -220,6 +220,7 @@ import { craftResultViewFromEvent } from './craft_result_mirror';
 import { decodeMobileStationCrafts, EMPTY_MST_CRAFTS } from './crafting_wire';
 import { customAwardsClient } from './custom_awards_client';
 import { customAwardTemplatesClient } from './custom_award_templates_client';
+import { emptyBoardPage, fetchBoardBody, pagedFields } from './leaderboard_fetch';
 import {
   type DesktopWalletBrowserAction,
   type DesktopWalletStatus,
@@ -5117,23 +5118,10 @@ export class ClientWorld extends ReconWireState implements IWorld {
   // the opt-in prestige action (cmd 'prestige'). The XP/milestone reads ride the
   // self-snapshot mirror fields above. ---
   async leaderboard(page = 0, pageSize = LEADERBOARD_PAGE_SIZE): Promise<LeaderboardPage> {
-    const empty: LeaderboardPage = { leaders: [], page: 0, pageCount: 1, total: 0, pageSize };
-    try {
-      const res = await fetch(
-        apiUrl(`/api/leaderboard?metric=lifetimeXp&page=${page}&pageSize=${pageSize}`, this.base),
-      );
-      if (!res.ok) return empty;
-      const data = await res.json();
-      return {
-        leaders: data.leaders ?? [],
-        page: data.page ?? page,
-        pageCount: data.pageCount ?? 1,
-        total: data.total ?? data.leaders?.length ?? 0,
-        pageSize: data.pageSize ?? pageSize,
-      };
-    } catch {
-      return empty;
-    }
+    const body = await fetchBoardBody(
+      apiUrl(`/api/leaderboard?metric=lifetimeXp&page=${page}&pageSize=${pageSize}`, this.base),
+    );
+    return body ? pagedFields(body, page, pageSize) : emptyBoardPage(pageSize);
   }
   // Guild high-score board (REST GET, no wire command): ?board=guilds ranks
   // guilds by summed member lifetime XP, realm-scoped and paged like the player
@@ -5169,29 +5157,26 @@ export class ClientWorld extends ReconWireState implements IWorld {
   // contributors by landed commits. The same data for every realm, paged exactly
   // like the player + guild boards above.
   async devLeaderboard(page = 0, pageSize = LEADERBOARD_PAGE_SIZE): Promise<DevLeaderboardPage> {
-    const empty: DevLeaderboardPage = {
-      leaders: [],
-      page: 0,
-      pageCount: 1,
-      total: 0,
-      pageSize,
-    };
-    try {
-      const res = await fetch(
-        apiUrl(`/api/leaderboard?board=devs&page=${page}&pageSize=${pageSize}`, this.base),
-      );
-      if (!res.ok) return empty;
-      const data = await res.json();
-      return {
-        leaders: data.leaders ?? [],
-        page: data.page ?? page,
-        pageCount: data.pageCount ?? 1,
-        total: data.total ?? data.leaders?.length ?? 0,
-        pageSize: data.pageSize ?? pageSize,
-      };
-    } catch {
-      return empty;
-    }
+    const body = await fetchBoardBody(
+      apiUrl(`/api/leaderboard?board=devs&page=${page}&pageSize=${pageSize}`, this.base),
+    );
+    return body ? pagedFields(body, page, pageSize) : emptyBoardPage(pageSize);
+  }
+
+  // Friend Awards patch board (REST GET): accounts ranked by award points; the
+  // bearer rides the read like the renown board, any failure is the empty page.
+  async patchLeaderboard(
+    page = 0,
+    pageSize = LEADERBOARD_PAGE_SIZE,
+  ): Promise<import('../sim/leaderboard_page').PatchLeaderboardPage> {
+    const body = await fetchBoardBody(
+      apiUrl(`/api/leaderboard?board=patch&page=${page}&pageSize=${pageSize}`, this.base),
+      this.token,
+    );
+    const board = { board: 'patch', metric: 'patchScore' } as const;
+    return body
+      ? { ...pagedFields(body, page, pageSize), ...board }
+      : { ...emptyBoardPage(pageSize), ...board };
   }
 
   // Renown board (REST GET, no wire command): ?board=deeds ranks ACCOUNTS by
@@ -5203,31 +5188,13 @@ export class ClientWorld extends ReconWireState implements IWorld {
     page = 0,
     pageSize = LEADERBOARD_PAGE_SIZE,
   ): Promise<DeedsLeaderboardPage> {
-    const empty: DeedsLeaderboardPage = {
-      leaders: [],
-      page: 0,
-      pageCount: 1,
-      total: 0,
-      pageSize,
-    };
-    try {
-      const res = await fetch(
-        apiUrl(`/api/leaderboard?board=deeds&page=${page}&pageSize=${pageSize}`, this.base),
-        { headers: { Authorization: `Bearer ${this.token}` } },
-      );
-      if (!res.ok) return empty;
-      const data = await res.json();
-      return {
-        leaders: data.leaders ?? [],
-        page: data.page ?? page,
-        pageCount: data.pageCount ?? 1,
-        total: data.total ?? data.leaders?.length ?? 0,
-        pageSize: data.pageSize ?? pageSize,
-        ...(data.self ? { self: data.self } : {}),
-      };
-    } catch {
-      return empty;
-    }
+    const body = await fetchBoardBody(
+      apiUrl(`/api/leaderboard?board=deeds&page=${page}&pageSize=${pageSize}`, this.base),
+      this.token,
+    );
+    return body
+      ? { ...pagedFields(body, page, pageSize), ...(body.self ? { self: body.self } : {}) }
+      : emptyBoardPage(pageSize);
   }
 
   async dailyRewards(): Promise<DailyRewardStatus> {
@@ -5242,32 +5209,13 @@ export class ClientWorld extends ReconWireState implements IWorld {
     page = 0,
     pageSize = LEADERBOARD_PAGE_SIZE,
   ): Promise<DailyRewardLeaderboardPage> {
-    const empty: DailyRewardLeaderboardPage = {
-      day: '',
-      leaders: [],
-      page: 0,
-      pageCount: 1,
-      total: 0,
-      pageSize,
-    };
-    try {
-      const res = await fetch(
-        apiUrl(`/api/daily-rewards/leaderboard?page=${page}&pageSize=${pageSize}`, this.base),
-        { headers: { Authorization: `Bearer ${this.token}` } },
-      );
-      if (!res.ok) return empty;
-      const data = await res.json();
-      return {
-        day: data.day ?? '',
-        leaders: data.leaders ?? [],
-        page: data.page ?? page,
-        pageCount: data.pageCount ?? 1,
-        total: data.total ?? data.leaders?.length ?? 0,
-        pageSize: data.pageSize ?? pageSize,
-      };
-    } catch {
-      return empty;
-    }
+    const body = await fetchBoardBody(
+      apiUrl(`/api/daily-rewards/leaderboard?page=${page}&pageSize=${pageSize}`, this.base),
+      this.token,
+    );
+    return body
+      ? { day: body.day ?? '', ...pagedFields(body, page, pageSize) }
+      : { day: '', ...emptyBoardPage(pageSize) };
   }
 
   async spinDailyReward(): Promise<DailyRewardSpinResult> {

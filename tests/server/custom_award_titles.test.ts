@@ -20,6 +20,7 @@ const row = (id: number, title: string, hidden = false): CustomAwardRow => ({
   description: '',
   giverName: 'Thorne',
   hidden,
+  visibility: 'full',
   createdAt: 0,
 });
 

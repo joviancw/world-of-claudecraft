@@ -2,8 +2,9 @@
 // and issue over REST (server/custom_awards_routes.ts).
 
 import { apiUrl } from '../client_origin';
+import type { CustomAwardIssueResult } from '../world_api/deeds';
+import { parseCustomAwardIssueResult } from './custom_award_issue_result';
 import type {
-  CustomAwardIssueOutcome,
   CustomAwardTemplateCreateOutcome,
   CustomAwardTemplatePatchOptions,
   CustomAwardTemplatePatchOutcome,
@@ -11,8 +12,11 @@ import type {
   CustomAwardTemplateView,
 } from '../world_api/deeds';
 import type { CustomAwardsAuth } from './custom_awards_client';
+import { fetchCustomAwardCatalog } from './custom_award_catalog_client';
 import { fetchCustomAwardRecipients } from './custom_award_recipients_client';
+import { parseCustomAwardVisibility } from '../sim/custom_award_visibility';
 import { coerceAwardCount, coerceMaxGrants } from './custom_award_parse';
+import { parseFriendAwardAlertSoundStatus } from '../ui/custom_award_sound_pick_status';
 
 function asTemplate(raw: unknown): CustomAwardTemplateView | null {
   const r = raw as Record<string, unknown> | null;
@@ -26,15 +30,27 @@ function asTemplate(raw: unknown): CustomAwardTemplateView | null {
     return null;
   }
   const maxGrants = coerceMaxGrants(r.maxGrants ?? r.max_grants);
+  const defaultVisibility =
+    parseCustomAwardVisibility(r.defaultVisibility ?? r.default_visibility) ?? 'full';
+  const alertSoundStatus = parseFriendAwardAlertSoundStatus(
+    r.alertSoundStatus ?? r.alert_sound_status,
+  );
+  const alertSoundUrl =
+    typeof r.alertSoundUrl === 'string' && r.alertSoundUrl.trim() !== ''
+      ? r.alertSoundUrl.trim()
+      : undefined;
   return {
     id: r.id,
     title: r.title,
     description: r.description,
     isPublic: r.isPublic === true || r.is_public === true,
+    defaultVisibility,
     maxGrants,
     grantsUsed: coerceAwardCount(r.grantsUsed ?? r.grants_used),
     exhausted: r.exhausted === true,
     createdAt: r.createdAt,
+    ...(alertSoundStatus ? { alertSoundStatus } : {}),
+    ...(alertSoundUrl ? { alertSoundUrl } : {}),
   };
 }
 
@@ -49,18 +65,6 @@ export function parseCustomAwardTemplatesBody(body: unknown): CustomAwardTemplat
     if (view) out.push(view);
   }
   return out;
-}
-
-function issueCode(body: Record<string, unknown>): CustomAwardIssueOutcome {
-  if (body.ok === true) return 'ok';
-  const code = body.code;
-  if (code === 'custom_award.not_found') return 'not_found';
-  if (code === 'custom_award.self') return 'self';
-  if (code === 'custom_award.duplicate') return 'duplicate';
-  if (code === 'custom_award.daily_cap') return 'capped';
-  if (code === 'custom_award.exhausted') return 'exhausted';
-  if (code === 'custom_award.busy') return 'busy';
-  return 'failed';
 }
 
 function createCode(status: number, body: Record<string, unknown>): CustomAwardTemplateCreateOutcome {
@@ -104,6 +108,7 @@ export function customAwardTemplatesClient(
       };
       if (options?.isPublic === true) payload.is_public = true;
       if (options?.maxGrants !== undefined) payload.max_grants = options.maxGrants;
+      if (options?.defaultVisibility) payload.default_visibility = options.defaultVisibility;
       try {
         const res = await fetchImpl(apiUrl('/api/custom-award-templates', a.base), {
           method: 'POST',
@@ -121,6 +126,7 @@ export function customAwardTemplatesClient(
       const payload: Record<string, unknown> = { character: a.characterId, template: templateId };
       if (options.isPublic !== undefined) payload.is_public = options.isPublic;
       if (options.maxGrants !== undefined) payload.max_grants = options.maxGrants;
+      if (options.defaultVisibility !== undefined) payload.default_visibility = options.defaultVisibility;
       if (options.title !== undefined) payload.title = options.title;
       if (options.description !== undefined) payload.description = options.description;
       try {
@@ -161,7 +167,10 @@ export function customAwardTemplatesClient(
         return null;
       }
     },
-    async issue(templateId, recipientName) {
+    async catalog() {
+      return fetchCustomAwardCatalog(auth().base, 50, 0, fetchImpl);
+    },
+    async issue(templateId, recipientName): Promise<CustomAwardIssueResult> {
       const a = auth();
       try {
         const res = await fetchImpl(apiUrl('/api/custom-awards/issue', a.base), {
@@ -177,11 +186,11 @@ export function customAwardTemplatesClient(
             recipient: recipientName,
           }),
         });
-        if (res.status === 429) return 'busy';
+        if (res.status === 429) return { outcome: 'busy' };
         const body = (await res.json()) as Record<string, unknown>;
-        return issueCode(body);
+        return parseCustomAwardIssueResult(body);
       } catch {
-        return 'failed';
+        return { outcome: 'failed' };
       }
     },
   };

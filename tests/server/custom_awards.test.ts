@@ -150,6 +150,21 @@ class FakeStore implements CustomAwardsStore {
   async listInboxForAccount() {
     return [];
   }
+  async listForAccount() {
+    return [];
+  }
+  async listGivenByAccount() {
+    return [];
+  }
+  async setVisibility() {
+    return true;
+  }
+  async listPatchScoreboard() {
+    return [];
+  }
+  async listRealmActivitySince() {
+    return [];
+  }
 }
 
 function harness(rules: PrivateRealmAchievementRules | null = PRIVATE_REALM_DEFAULTS.achievements) {
@@ -243,6 +258,8 @@ describe('CustomAwards service', () => {
       awardId: 7,
       recipientCharacterId: 2,
       recipientName: 'Bob',
+      recipientAccountId: 20,
+      alertSoundStorageKey: null,
     });
     expect(restSession.sent).toEqual([]);
     expect(h.lines(h.bob)).toEqual([customAwardAnnouncement('Bob', 'Hero', 'Ann')]);

@@ -8,29 +8,40 @@
 // writes 404, so a stock realm exposes nothing.
 
 import type { Pool } from 'pg';
-import {
-  listCustomAwardRecipientNames,
-  listCustomAwardRecipientNamesForAccount,
-} from './custom_award_recipients_db';
-import { customAwardChanged } from './custom_award_changes';
+import { catalogVisibilityIsListed } from '../src/sim/custom_award_catalog_visibility';
+import { parseCustomAwardVisibility } from '../src/sim/custom_award_visibility';
+import { getAccountPortraitVersion } from './account_portrait_db';
 import {
   bustCustomAwardCatalog,
   catalogRowJson,
   readCustomAwardCatalog,
 } from './custom_award_catalog_cache';
+import { customAwardChanged } from './custom_award_changes';
 import {
+  type CustomAwardGrantResult,
   cleanAwardTemplateText,
   draftCustomAwardTemplate,
-  type CustomAwardGrantResult,
   grantCustomAwardFromTemplate,
   normalizeTemplateMaxGrants,
 } from './custom_award_grant';
 import {
+  listCustomAwardRecipientNames,
+  listCustomAwardRecipientNamesForAccount,
+} from './custom_award_recipients_db';
+import {
   type CustomAwardTemplatesStore,
   customAwardTemplatesStore,
 } from './custom_award_templates_db';
+import {
+  customAwardInboxWire,
+  customAwardOwnerWire,
+  customAwardPublicWire,
+  friendAwardAlertSoundUrlFromStorageKey,
+  friendAwardSoundPublicUrl,
+} from './custom_award_wire';
 import { customAwardsService } from './custom_awards_bridge';
 import { type CustomAwardsStore, customAwardsStore } from './custom_awards_db';
+import { enqueueTemplateSoundPick } from './friend_award_sound_job';
 import { ctxAccountId } from './http/context';
 import { withBody } from './http/middleware/body';
 import { requireAccount } from './http/middleware/require_account';
@@ -41,6 +52,10 @@ import { REALM } from './realm';
 
 const NOT_FOUND = { error: 'character not found', code: 'character.not_found' } as const;
 const INVALID_INPUT = { error: 'invalid input', code: 'deeds.invalid_input' } as const;
+const INVALID_VISIBILITY = {
+  error: 'invalid visibility',
+  code: 'custom_award.invalid_visibility',
+} as const;
 
 export interface CustomAwardsRuntime {
   store: CustomAwardsStore;
@@ -101,16 +116,23 @@ function nonNegativeInt(raw: unknown): number {
 }
 
 function templateRowJson(row: import('./custom_award_templates_db').CustomAwardTemplateRow) {
-  const exhausted =
-    row.maxGrants !== null && row.maxGrants > 0 && row.grantsUsed >= row.maxGrants;
+  const exhausted = row.maxGrants !== null && row.maxGrants > 0 && row.grantsUsed >= row.maxGrants;
   return {
     id: row.id,
     title: row.title,
     description: row.description,
     isPublic: row.isPublic,
+    defaultVisibility: row.defaultVisibility,
     maxGrants: row.maxGrants,
     grantsUsed: row.grantsUsed,
     exhausted,
+    alertSoundStatus: row.alertSoundStatus,
+    ...((): Record<string, string> => {
+      const alertSoundUrl = friendAwardAlertSoundUrlFromStorageKey(
+        row.alertSoundStatus === 'ready' ? row.alertSoundStorageKey : null,
+      );
+      return alertSoundUrl ? { alertSoundUrl } : {};
+    })(),
     createdAt: row.createdAt,
   };
 }
@@ -191,9 +213,10 @@ async function listPublicHandler(ctx: Ctx): Promise<void> {
     json(ctx.res, 400, INVALID_INPUT);
     return;
   }
+  const awards = (await rt.store.listPublicForRecipientName(name)).map(customAwardPublicWire);
   json(ctx.res, 200, {
     enabled: true,
-    awards: await rt.store.listPublicForRecipientName(name),
+    awards,
   });
 }
 
@@ -205,7 +228,34 @@ async function listHandler(ctx: Ctx): Promise<void> {
     return;
   }
   const accountId = ctxAccountId(ctx);
-  json(ctx.res, 200, { enabled: true, awards: await rt.store.listForAccount(accountId) });
+  const awards = (await rt.store.listForAccount(accountId)).map(customAwardOwnerWire);
+  json(ctx.res, 200, { enabled: true, awards });
+}
+
+/** POST /api/custom-awards/visibility { award, visibility }. */
+async function visibilityHandler(ctx: Ctx): Promise<void> {
+  const rt = await useRuntime();
+  if (!rt.enabled()) {
+    json(ctx.res, 404, NOT_FOUND);
+    return;
+  }
+  const body = (ctx.body ?? {}) as Record<string, unknown>;
+  const awardId = positiveInt(body.award);
+  const visibility = parseCustomAwardVisibility(body.visibility);
+  if (awardId === null || visibility === null) {
+    json(
+      ctx.res,
+      400,
+      visibility === null && awardId !== null ? INVALID_VISIBILITY : INVALID_INPUT,
+    );
+    return;
+  }
+  const accountId = ctxAccountId(ctx);
+  const ok = await rt.store.setVisibility(accountId, awardId, visibility);
+  if (!ok) return json(ctx.res, 404, NOT_FOUND);
+  const syncChar = await rt.anyOwnedCharacterId(accountId);
+  if (syncChar !== null) customAwardChanged(syncChar);
+  json(ctx.res, 200, { ok: true });
 }
 
 /** POST /api/custom-awards/hide { character, award, hidden }. */
@@ -291,9 +341,20 @@ async function createTemplateHandler(ctx: Ctx): Promise<void> {
   const body = (ctx.body ?? {}) as Record<string, unknown>;
   const characterId = await resolveActorCharacterId(ctx, rt, body.character);
   if (characterId === null) return;
-  const draft = draftCustomAwardTemplate(String(body.title ?? ''), String(body.description ?? ''), rules);
+  const draft = draftCustomAwardTemplate(
+    String(body.title ?? ''),
+    String(body.description ?? ''),
+    rules,
+  );
   if (!draft.ok) return json(ctx.res, 400, INVALID_INPUT);
-  const isPublic = body.is_public === true || body.isPublic === true;
+  // The catalog-visibility pick is the single control: secret = not listed,
+  // title_only / full = listed. A client that only sends the legacy is_public flag
+  // maps to full (listed) or secret (unlisted).
+  const legacyListed = body.is_public === true || body.isPublic === true;
+  const defaultVisibility =
+    parseCustomAwardVisibility(body.default_visibility ?? body.defaultVisibility) ??
+    (legacyListed ? 'full' : 'secret');
+  const isPublic = catalogVisibilityIsListed(defaultVisibility);
   const maxGrants = normalizeTemplateMaxGrants(
     body.max_grants ?? body.maxGrants,
     rules.maxGrantsPerTemplateCeiling,
@@ -305,13 +366,18 @@ async function createTemplateHandler(ctx: Ctx): Promise<void> {
     draft.description,
     isPublic,
     maxGrants,
+    defaultVisibility,
     rules.maxTemplatesPerOwner,
   );
-  if (outcome === 'duplicate')
-    return json(ctx.res, 409, { error: 'duplicate template', code: 'custom_award.template_duplicate' });
-  if (outcome === 'capped')
+  if (outcome.kind === 'duplicate')
+    return json(ctx.res, 409, {
+      error: 'duplicate template',
+      code: 'custom_award.template_duplicate',
+    });
+  if (outcome.kind === 'capped')
     return json(ctx.res, 409, { error: 'template cap', code: 'custom_award.template_cap' });
   bustCustomAwardCatalog();
+  enqueueTemplateSoundPick(rt.templates, outcome.id, draft.title, draft.description);
   json(ctx.res, 200, { ok: true });
 }
 
@@ -325,12 +391,20 @@ async function patchTemplateHandler(ctx: Ctx): Promise<void> {
   if (templateId === null) return json(ctx.res, 400, INVALID_INPUT);
   const fields: {
     isPublic?: boolean | null;
+    defaultVisibility?: import('../src/sim/custom_award_visibility').CustomAwardVisibility | null;
     maxGrants?: number | null;
     title?: string;
     description?: string;
   } = {};
   if (body.is_public !== undefined) fields.isPublic = body.is_public === true;
   else if (body.isPublic !== undefined) fields.isPublic = body.isPublic === true;
+  const patchVisibility = parseCustomAwardVisibility(
+    body.default_visibility ?? body.defaultVisibility,
+  );
+  if (patchVisibility !== null) {
+    fields.defaultVisibility = patchVisibility;
+    fields.isPublic = catalogVisibilityIsListed(patchVisibility);
+  }
   if (body.max_grants !== undefined || body.maxGrants !== undefined) {
     fields.maxGrants = normalizeTemplateMaxGrants(
       body.max_grants ?? body.maxGrants,
@@ -352,10 +426,21 @@ async function patchTemplateHandler(ctx: Ctx): Promise<void> {
   if (outcome === 'locked')
     return json(ctx.res, 409, { error: 'locked', code: 'custom_award.template_locked' });
   if (outcome === 'duplicate')
-    return json(ctx.res, 409, { error: 'duplicate template', code: 'custom_award.template_duplicate' });
+    return json(ctx.res, 409, {
+      error: 'duplicate template',
+      code: 'custom_award.template_duplicate',
+    });
   if (outcome === 'cap_too_low')
     return json(ctx.res, 409, { error: 'cap too low', code: 'custom_award.template_cap_too_low' });
   bustCustomAwardCatalog();
+  if (outcome === 'ok' && (fields.title !== undefined || fields.description !== undefined)) {
+    const tpl = await rt.templates.get(ctxAccountId(ctx), templateId);
+    // The clip is picked from title + description, so either edit re-picks it (only
+    // while nobody has earned the award yet; an earned award keeps its clip).
+    if (tpl && tpl.grantsUsed === 0) {
+      enqueueTemplateSoundPick(rt.templates, templateId, tpl.title, tpl.description);
+    }
+  }
   json(ctx.res, 200, { ok: true });
 }
 
@@ -366,7 +451,8 @@ async function deleteTemplateHandler(ctx: Ctx): Promise<void> {
   const body = (ctx.body ?? {}) as Record<string, unknown>;
   const templateId = positiveInt(body.template);
   if (templateId === null) return json(ctx.res, 400, INVALID_INPUT);
-  if (!(await rt.templates.delete(ctxAccountId(ctx), templateId))) return json(ctx.res, 404, NOT_FOUND);
+  if (!(await rt.templates.delete(ctxAccountId(ctx), templateId)))
+    return json(ctx.res, 404, NOT_FOUND);
   bustCustomAwardCatalog();
   json(ctx.res, 200, { ok: true });
 }
@@ -379,9 +465,9 @@ async function activityHandler(ctx: Ctx): Promise<void> {
     return;
   }
   const raw = ctx.query.since;
-  const since = nonNegativeInt(Array.isArray(raw) ? raw[0] : raw ?? 0);
+  const since = nonNegativeInt(Array.isArray(raw) ? raw[0] : (raw ?? 0));
   const awards = await rt.store.listRealmActivitySince(since);
-  json(ctx.res, 200, { enabled: true, awards });
+  json(ctx.res, 200, { enabled: true, awards: awards.map(customAwardInboxWire) });
 }
 
 /** GET /api/custom-awards/inbox?since=<awardId>: new awards for every owned character. */
@@ -392,10 +478,10 @@ async function inboxHandler(ctx: Ctx): Promise<void> {
     return;
   }
   const raw = ctx.query.since;
-  const since = nonNegativeInt(Array.isArray(raw) ? raw[0] : raw ?? 0);
+  const since = nonNegativeInt(Array.isArray(raw) ? raw[0] : (raw ?? 0));
   const accountId = ctxAccountId(ctx);
   const awards = await rt.store.listInboxForAccount(accountId, since);
-  json(ctx.res, 200, { enabled: true, awards });
+  json(ctx.res, 200, { enabled: true, awards: awards.map(customAwardInboxWire) });
 }
 
 async function grantIssueFromTemplate(
@@ -477,7 +563,20 @@ async function issueTemplateHandler(ctx: Ctx): Promise<void> {
   }
   bustCustomAwardCatalog();
   customAwardChanged(result.recipientCharacterId);
-  json(ctx.res, 200, { ok: true });
+  const db = await import('./db');
+  const recipientPortraitUpdatedAt = await getAccountPortraitVersion(
+    db.pool,
+    result.recipientAccountId,
+  );
+  const alertSoundUrl = result.alertSoundStorageKey
+    ? friendAwardSoundPublicUrl(result.alertSoundStorageKey)
+    : undefined;
+  json(ctx.res, 200, {
+    ok: true,
+    recipientAccountId: result.recipientAccountId,
+    recipientPortraitUpdatedAt,
+    ...(alertSoundUrl ? { alertSoundUrl } : {}),
+  });
 }
 
 export const routes: RouteDef[] = [
@@ -501,6 +600,13 @@ export const routes: RouteDef[] = [
     surface: 'api',
     middleware: [readAccount],
     handler: listPublicHandler,
+  },
+  {
+    method: 'POST',
+    path: '/api/custom-awards/visibility',
+    surface: 'api',
+    middleware: [activeAccount, withBody()],
+    handler: visibilityHandler,
   },
   {
     method: 'POST',

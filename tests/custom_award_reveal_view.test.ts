@@ -4,9 +4,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildCustomAwardRevealRoot,
-  customAwardRevealDedupeKey,
   paintCustomAwardRevealCard,
-} from '../src/ui/hud/custom_awards/custom_award_reveal_view';
+} from '../src/ui/hud/custom_awards/custom_award_reveal_dom';
+import { customAwardRevealDedupeKey } from '../src/ui/hud/custom_awards/custom_award_reveal_view';
 
 describe('custom award reveal view', () => {
   it('builds a recipient plate with title, names, and optional description', () => {

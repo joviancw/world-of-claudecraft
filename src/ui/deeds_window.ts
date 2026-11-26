@@ -18,16 +18,6 @@ import {
   CustomAwardsSection,
 } from './custom_awards_section';
 import {
-  CUSTOM_AWARD_TEMPLATES_SLOT_CLASS,
-  CUSTOM_AWARD_TEMPLATES_SLOT_HTML,
-  CustomAwardTemplatesSection,
-} from './custom_award_templates_section';
-import {
-  CUSTOM_AWARDS_GIVEN_SLOT_CLASS,
-  CUSTOM_AWARDS_GIVEN_SLOT_HTML,
-  CustomAwardsGivenSection,
-} from './custom_awards_given_section';
-import {
   borderAccent,
   DEED_HERALDRY_ATTR,
   DEED_HERALDRY_MOTIF_ATTR,
@@ -58,6 +48,12 @@ import { poiMarkLabel } from './entity_i18n';
 import { esc } from './esc';
 import { focusedWithin } from './focus_restore';
 import {
+  FriendAwardsHub,
+  friendAwardsShellHtml,
+  gameFriendAwardsHost,
+  gameHasFriendAwards,
+} from './friend_awards';
+import {
   formatDateTime,
   formatList,
   formatNumber,
@@ -77,6 +73,10 @@ const DEED_WATCH_KEY_PREFIX = 'woc_deed_watch';
 
 // Crest <img> backing-store size (2x the largest CSS box for crisp HiDPI).
 const DEED_CREST_SIZE = 96;
+
+/** Every rail destination: a deed category, the cosmetics shelf, or the Friend
+ *  Awards hub (online only). Only the first kind goes through buildDeedsView. */
+type DeedsRailCategory = DeedDisplayCategory | 'titles' | 'friendAwards';
 
 const CATEGORY_LABEL_KEYS: Record<DeedDisplayCategory, TranslationKey> = {
   progression: 'hudChrome.deeds.catProgression',
@@ -149,7 +149,11 @@ export interface DeedsWindowDeps extends PainterHostPresentation {
   /** The watch set changed: repaint the HUD deed tracker now. */
   onWatchChanged(): void;
   /** A template was issued successfully: HUD celebration and chat feedback. */
-  onCustomAwardIssued?(title: string, recipient: string): void;
+  onCustomAwardIssued?(
+    title: string,
+    recipient: string,
+    reveal?: import('../world_api/deeds').CustomAwardIssueReveal,
+  ): void;
 }
 
 export class DeedsWindow {
@@ -160,17 +164,15 @@ export class DeedsWindow {
     () => this.deps.world().customAwards,
     () => this.deps.world(),
   );
-  private readonly customAwardTemplates = new CustomAwardTemplatesSection(
-    () => this.deps.world().customAwardTemplates,
-    () => this.customAwardsGiven.refresh(),
-    (title, recipient) => this.deps.onCustomAwardIssued?.(title, recipient),
-  );
-  private readonly customAwardsGiven = new CustomAwardsGivenSection(
-    () => this.deps.world().customAwards,
-  );
+  // The Friend Awards hub (the website's same five tabs). Built on first use and
+  // kept as a DETACHED element: render() wipes the window subtree, so the hub
+  // root is re-attached into a slot after each paint and its tab, form and
+  // scroll state survive repaints.
+  private friendAwardsHub: { root: HTMLElement; hub: FriendAwardsHub } | null = null;
+  private friendAwardsLive = false;
   private lastSig = '';
   private openerFocus: HTMLElement | null = null;
-  private category: DeedDisplayCategory | 'titles' = 'progression';
+  private category: DeedsRailCategory = 'progression';
   private filter: DeedsFilter = 'all';
   private search = '';
   private watchedSet = new Set<string>();
@@ -208,7 +210,7 @@ export class DeedsWindow {
     return this.watchedSet;
   }
 
-  open(category?: DeedDisplayCategory | 'titles'): void {
+  open(category?: DeedDisplayCategory | 'titles' | 'friendAwards'): void {
     if (category) this.category = category;
     if (this.opened) {
       // Re-opening at a section (a chronicler interact while already open)
@@ -223,8 +225,6 @@ export class DeedsWindow {
     this.fetchRarity();
     this.fetchRecent();
     this.customAwards.refresh();
-    this.customAwardTemplates.refresh();
-    this.customAwardsGiven.refresh();
     this.render();
     this.deps.root().style.display = 'flex';
     // A jump-to-deed open already put the reading position on the landed card
@@ -333,6 +333,7 @@ export class DeedsWindow {
     const el = this.deps.root();
     el.style.display = 'none';
     this.opened = false;
+    this.stopFriendAwards();
     this.flashDeedId = null;
     this.reattachFlash = false;
     this.deps.hideTooltip();
@@ -361,7 +362,7 @@ export class DeedsWindow {
       activeBorder: world.activeBorder,
       filter: this.filter,
       search: this.search,
-      category: this.category,
+      category: this.coreCategory(),
       watchRev: this.watchRev,
       statsDigest: deedStatsDigest(world.deedStats),
       devTier: world.player.devTier ?? 0,
@@ -384,18 +385,76 @@ export class DeedsWindow {
     this.render();
   }
 
-  /** Refresh custom-award shelves after an issue (giver history and templates). */
+  /** Refresh the awards earned by this character after an issue elsewhere. */
   refreshCustomAwards(): void {
-    this.customAwardsGiven.refresh();
     this.customAwards.refresh();
     if (this.opened) this.render();
+  }
+
+  private friendAwardsAvailable(): boolean {
+    return gameHasFriendAwards(this.deps.world());
+  }
+
+  private ensureFriendAwardsHub(): { root: HTMLElement; hub: FriendAwardsHub } {
+    if (this.friendAwardsHub) return this.friendAwardsHub;
+    const root = document.createElement('div');
+    root.className = 'deeds-fa-hub';
+    root.innerHTML = friendAwardsShellHtml();
+    const hub = new FriendAwardsHub(
+      root,
+      gameFriendAwardsHost({
+        world: () => this.deps.world(),
+        onIssued: (title, recipient, reveal) => {
+          this.deps.onCustomAwardIssued?.(title, recipient, reveal);
+        },
+      }),
+    );
+    this.friendAwardsHub = { root, hub };
+    return this.friendAwardsHub;
+  }
+
+  /** Stop the hub's background work (clip-status poll); its DOM is kept. */
+  private stopFriendAwards(): void {
+    if (!this.friendAwardsLive) return;
+    this.friendAwardsLive = false;
+    this.friendAwardsHub?.hub.dispose();
+  }
+
+  /** After a paint: re-attach the persistent hub into its slot (and load it on
+   *  first show), or stop it when another category is showing. */
+  private syncFriendAwards(el: HTMLElement): void {
+    const slot = el.querySelector<HTMLElement>('.deeds-fa-slot');
+    if (!slot) {
+      this.stopFriendAwards();
+      return;
+    }
+    const { root, hub } = this.ensureFriendAwardsHub();
+    slot.append(root);
+    if (this.friendAwardsLive) return;
+    this.friendAwardsLive = true;
+    hub.reload();
   }
 
   render(): void {
     const el = this.deps.root();
     if (!this.opened) return;
     this.pruneWatchedIfStale();
+    // The hub is online only: fall back when the world cannot run it.
+    if (this.category === 'friendAwards' && !this.friendAwardsAvailable()) {
+      this.category = 'progression';
+    }
     const active = document.activeElement as HTMLElement | null;
+    // A repaint (a fetch landing, a language switch tick) must not tear the
+    // hub out from under a player typing in its forms: leave it as painted.
+    if (
+      this.category === 'friendAwards' &&
+      this.friendAwardsHub?.root.isConnected &&
+      active !== null &&
+      this.friendAwardsHub.root.contains(active)
+    ) {
+      this.lastSig = this.currentSig();
+      return;
+    }
     // The shared reader, not a bare root-containment check: the pointer-only
     // focus drop parks pointer focus on this root, and the root is not a control
     // to restore (it would resolve no selector and fall through to Close).
@@ -416,17 +475,18 @@ export class DeedsWindow {
     const prevScrollTop = el.querySelector('.deeds-scroll')?.scrollTop ?? 0;
 
     const model = this.buildModel();
+    // The hub has its own tabs: the deed search and filter chips do not apply.
+    const hubShowing = this.category === 'friendAwards';
     el.innerHTML =
       `<div class="panel-title ui-win-head"><span class="ui-win-title">${esc(t('hudChrome.deeds.title'))}</span>` +
-      `<input type="search" class="deed-search ui-input" value="${esc(this.search)}" placeholder="${esc(t('hudChrome.deeds.searchPlaceholder'))}" aria-label="${esc(t('hudChrome.deeds.searchAria'))}">` +
+      `<input type="search" class="deed-search ui-input" value="${esc(this.search)}" placeholder="${esc(t('hudChrome.deeds.searchPlaceholder'))}" aria-label="${esc(t('hudChrome.deeds.searchAria'))}"${hubShowing ? ' hidden' : ''}>` +
       `<button type="button" class="x-btn ui-x-btn" data-close aria-label="${esc(t('hudChrome.deeds.close'))}">${svgIcon('close')}</button></div>` +
       this.summaryHtml(model) +
       `<div class="deeds-body">${this.railHtml(model)}<div class="deeds-scroll">${this.contentHtml(model)}</div></div>` +
-      this.filterBarHtml();
+      (hubShowing ? '' : this.filterBarHtml());
 
     this.wire(el);
-    this.customAwardTemplates.mount(el.querySelector(`.${CUSTOM_AWARD_TEMPLATES_SLOT_CLASS}`));
-    this.customAwardsGiven.mount(el.querySelector(`.${CUSTOM_AWARDS_GIVEN_SLOT_CLASS}`));
+    this.syncFriendAwards(el);
     this.customAwards.mount(el.querySelector(`.${CUSTOM_AWARDS_SLOT_CLASS}`));
     const scroll = el.querySelector('.deeds-scroll');
     if (scroll) scroll.scrollTop = prevScrollTop;
@@ -491,6 +551,12 @@ export class DeedsWindow {
     return accountEarnedDays(world.deedsEarned, { deeds: world.accountDeeds });
   }
 
+  /** The category buildDeedsView understands: the hub has no deed entries, so
+   *  it borrows the cosmetics shelf's (entry-free) model. */
+  private coreCategory(): DeedDisplayCategory | 'titles' {
+    return this.category === 'friendAwards' ? 'titles' : this.category;
+  }
+
   private buildModel(): DeedsViewModel {
     const world = this.deps.world();
     const tag = languageTag(getLanguage());
@@ -506,7 +572,7 @@ export class DeedsWindow {
       referralTitleOwned: world.referralCardsSnapshot?.()?.titleOwned,
       deeds: DEEDS,
       order: DEED_ORDER,
-      category: this.category,
+      category: this.coreCategory(),
       filter: this.filter,
       search: this.search.trim().toLocaleLowerCase(tag),
       watched: this.watchedSet,
@@ -587,10 +653,16 @@ export class DeedsWindow {
       `<span class="deeds-cat-divider ui-divider" aria-hidden="true"></span>` +
       `<button type="button" class="deeds-cat deeds-cat-titles ui-seg-tab${titlesOn ? ' active is-on' : ''}" data-cat="titles" aria-pressed="${titlesOn}">` +
       `<span class="deeds-cat-name">${esc(t('hudChrome.deeds.cosmeticsSection'))}</span></button>`;
-    return `<nav class="deeds-rail ui-seg" aria-label="${esc(t('hudChrome.deeds.categoriesAria'))}">${rows}${titlesRow}</nav>`;
+    const hubOn = this.category === 'friendAwards';
+    const hubRow = this.friendAwardsAvailable()
+      ? `<button type="button" class="deeds-cat deeds-cat-friend-awards ui-seg-tab${hubOn ? ' active is-on' : ''}" data-cat="friendAwards" aria-pressed="${hubOn}">` +
+        `<span class="deeds-cat-name">${esc(t('hudChrome.deeds.friendAwardsSection'))}</span></button>`
+      : '';
+    return `<nav class="deeds-rail ui-seg" aria-label="${esc(t('hudChrome.deeds.categoriesAria'))}">${rows}${titlesRow}${hubRow}</nav>`;
   }
 
   private contentHtml(model: DeedsViewModel): string {
+    if (this.category === 'friendAwards') return '<div class="deeds-fa-slot"></div>';
     if (this.category === 'titles') return this.titlesHtml(model);
     if (model.entries.length === 0)
       return `<div class="deeds-empty">${esc(t('hudChrome.deeds.emptyCategory'))}</div>`;
@@ -769,8 +841,6 @@ export class DeedsWindow {
         decorate: (id, label) => this.borderOptionInner(id, label),
       }) +
       `<div class="deeds-border-preview-slot">${this.borderPreviewHtml(activeBorder)}</div>` +
-      CUSTOM_AWARD_TEMPLATES_SLOT_HTML +
-      CUSTOM_AWARDS_GIVEN_SLOT_HTML +
       CUSTOM_AWARDS_SLOT_HTML
     );
   }
@@ -891,8 +961,8 @@ export class DeedsWindow {
       btn.addEventListener('click', () => {
         const cat = btn.dataset.cat ?? '';
         this.category =
-          cat === 'titles'
-            ? 'titles'
+          cat === 'titles' || cat === 'friendAwards'
+            ? cat
             : (DEED_DISPLAY_CATEGORIES as readonly string[]).includes(cat)
               ? (cat as DeedDisplayCategory)
               : 'progression';

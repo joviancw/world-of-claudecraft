@@ -29,7 +29,9 @@ import { routes as authRoutes } from '../auth_routes';
 import { routes as battlegroundRoutes } from '../battleground';
 import { routes as characterRoutes } from '../characters';
 import { routes as claudiumRoutes } from '../claudium';
+import { routes as accountPortraitRoutes } from '../account_portrait_routes';
 import { routes as customAwardsRoutes } from '../custom_awards_routes';
+import { routes as friendAwardSoundRoutes } from '../friend_award_sound_routes';
 import { routes as friendAwardsHallRoutes } from '../friend_awards_hall_routes';
 import { routes as dailyRewardRoutes } from '../daily_rewards';
 import { routes as deedsRoutes } from '../deeds';
@@ -165,6 +167,8 @@ export const apiRoutes: readonly RouteDef[] = [
   ...guildRosterRoutes,
   ...worldQuestLeaderboardRoutes,
   ...customAwardsRoutes,
+  ...accountPortraitRoutes,
+  ...friendAwardSoundRoutes,
   ...friendAwardsHallRoutes,
   // new:endpoint spreads appear above this line (npm run new:endpoint)
 ];

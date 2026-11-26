@@ -554,7 +554,7 @@ const MONOLITHS: MonolithRow[] = [
     // Honor and companions. Measured after recovery integration, zero slack.
     // Main ce21c7a66f5 sync: parent pins 18043 (Halloween) and 17733 (main).
     // Exact combined count; the three seasonal wiring lines are preserved.
-    ceiling: 17736,
+    ceiling: 17700,
     seam: 'pure view core + thin painter on PainterHost (src/ui/CLAUDE.md)',
   },
   {
@@ -1576,8 +1576,8 @@ const MONOLITHS: MonolithRow[] = [
     // (wc -l < src/main.ts). Exact merged count, zero slack.
     // Landing-first integration extracts the project counter and community tracking.
     // Re-pin the combined release entrypoint at its measured size, with zero slack.
-    // LOWERED to 10773 at the merge of PR 4390 (riding ranks) over release/v0.45.0. wc -l.
-    ceiling: 10773,
+    // LOWERED 10773 -> 10745 by extracting the wallet picker to src/ui/wallet_picker_modal.ts. wc -l.
+    ceiling: 10745,
     seam: 'a src/game/ or src/ui/ sibling module; main.ts is a firewall, not a home',
   },
   {
@@ -1862,7 +1862,7 @@ const MONOLITHS: MonolithRow[] = [
     // Main ce21c7a66f5 sync: parent pins 9758 (Halloween) and 9693 (main).
     // Exact combined count; the three seasonal wiring lines are preserved.
     // Final-save retry and sweep policy now live in character_final_save.ts.
-    ceiling: 9666,
+    ceiling: 9560,
     seam: 'a sibling server module; see the hot-path seams in server/CLAUDE.md',
   },
   {
@@ -2064,7 +2064,7 @@ const MONOLITHS: MonolithRow[] = [
     // LOWERED 5338 -> 5330 at the integration merge of #4525: the reconnect backoff
     // schedule moved into reconnect_policy.ts beside its predicates, paying for the
     // tavern's resting getter and sitOnSeat send. wc -l. Exact count.
-    ceiling: 5330,
+    ceiling: 5300,
     seam: 'a src/net sibling module (the refactor/net-online split is the template)',
   },
   {

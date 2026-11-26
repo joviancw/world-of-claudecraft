@@ -22,12 +22,14 @@ import { settleAllWorldPvpSpoils } from '../src/sim/pvp/world_pvp_spoils';
 import { Sim } from '../src/sim/sim';
 import type { PlayerClass } from '../src/sim/types';
 import { virtualLevel } from '../src/sim/types';
+import { buildPatchLeaderboardEntries } from '../src/sim/patch_leaderboard';
 import { WORLD_SEED } from '../src/sim/world_seed';
 import {
   type DeedsLeaderboardEntry,
   type DeedsLeaderboardSelf,
   type GuildLeaderboardEntry,
   type LeaderboardEntry,
+  type PatchLeaderboardEntry,
   ONLINE_WORLD_AUTH_TYPE,
 } from '../src/world_api';
 import {
@@ -115,8 +117,8 @@ import {
 import { configureAuthRuntime } from './auth_routes';
 import { onCustomAwardChanged } from './custom_award_changes';
 import { setCustomAwardsService } from './custom_awards_bridge';
-import { listPublicCustomAwardsForRecipients } from './custom_awards_db';
-import { privateRealmMembershipGearAdvert } from './private_realm_config';
+import { customAwardsStore, listPublicCustomAwardsForRecipients } from './custom_awards_db';
+import { privateRealmMembershipGearAdvert, privateRealmRules } from './private_realm_config';
 import { privateRealmMembershipGranted } from './private_realm_membership';
 import { emailMissingForClient, resolveSignupEmail } from './signup_email_policy';
 import { createBackgroundDbGate } from './background_db_gate';
@@ -983,6 +985,24 @@ async function getDeedsLeaderboard(): Promise<DeedsLeaderboardEntry[]> {
   return (await ensureDeedsBoard())?.entries ?? [];
 }
 
+let patchBoardCache: { at: number; entries: PatchLeaderboardEntry[] } | null = null;
+
+async function getPatchLeaderboard(): Promise<PatchLeaderboardEntry[]> {
+  if (privateRealmRules()?.achievements.customAwardsEnabled !== true) return [];
+  if (patchBoardCache && Date.now() - patchBoardCache.at < LEADERBOARD_TTL_MS) {
+    return patchBoardCache.entries;
+  }
+  try {
+    const rows = await customAwardsStore(() => pool, REALM).listPatchScoreboard(REALM);
+    const entries = buildPatchLeaderboardEntries(rows);
+    patchBoardCache = { at: Date.now(), entries };
+    return entries;
+  } catch (err) {
+    console.error('patch board refresh failed:', err);
+    return patchBoardCache?.entries ?? [];
+  }
+}
+
 async function deedsSelfRank(accountId: number): Promise<DeedsLeaderboardSelf | null> {
   const cache = await ensureDeedsBoard();
   return cache ? deedsBoardSelf(cache.ranked, accountId) : null;
@@ -1007,6 +1027,7 @@ function bustPlayerLeaderboardCaches(): void {
   boardEpoch++;
   leaderboardCache.realm = null;
   leaderboardCache.global = null;
+  patchBoardCache = null;
 }
 
 function bustBoardCaches(): void {
@@ -1019,6 +1040,7 @@ function bustBoardCaches(): void {
   arenaLeaderboardCache['2v2'] = null;
   bgLeaderboardCache = null;
   deedsBoardCache = null;
+  patchBoardCache = null;
   // The guild board's officer roster (guild_board_presence.ts): a moderated
   // officer's name must leave the presence tooltip as fast as the boards.
   guildBoardPresence.bust();
@@ -2363,7 +2385,8 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse): P
         // edit: the migrated statusHandler carries the identical field.
         profiler_invulnerability: process.env.ALLOW_DEV_COMMANDS === '1',
         private_realm: process.env.PRIVATE_REALM === '1',
-        private_realm_membership_gear: privateRealmMembershipGearAdvert(),
+        // Stock realms omit this arm (the client reads absent as false).
+        ...(privateRealmMembershipGearAdvert() ? { private_realm_membership_gear: true } : {}),
       });
     }
     // Dev-only world-loop perf profile (per-phase tick p95/max), for the load
@@ -2979,6 +3002,7 @@ configureLeaderboardRuntime({
   isCharacterOnline: (id) => liveGame().social.shownOnlinePublicly(id),
   getDevLeaderboard: () => topContributors(),
   getDeedsLeaderboard,
+  getPatchLeaderboard,
   deedsSelfRank,
   getArenaLeaderboard,
   getAccountsCreatedCount,
@@ -3754,6 +3778,17 @@ export async function startServer(): Promise<http.Server> {
     await publishRealmBuilderRoll();
   } catch (err) {
     console.warn('realm builder roll not published at boot:', err);
+  }
+  try {
+    const { customAwardTemplatesStore } = await import('./custom_award_templates_db');
+    const { resumePendingFriendAwardSoundPicks } = await import('./friend_award_sound_job');
+    await resumePendingFriendAwardSoundPicks(
+      () => pool,
+      REALM,
+      customAwardTemplatesStore(() => pool, REALM),
+    );
+  } catch (err) {
+    console.warn('[friend_award_sound] resume at boot failed:', err);
   }
   const orphans = await closeOrphanSessions();
   if (orphans > 0) console.log(`closed ${orphans} orphaned play session(s) from a previous run`);

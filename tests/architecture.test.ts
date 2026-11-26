@@ -208,6 +208,11 @@ describe('live graphics profile architecture', () => {
 // import), so it is registered here even though it lives in src/game. Paths are
 // repo-relative for the failure messages.
 const UI_PURE_CORES = [
+  'src/ui/friend_awards/catalog_sound_state_core.ts',
+  'src/ui/loot_log_localize_core.ts',
+  'src/ui/hud/custom_awards/custom_award_reveal_view.ts',
+  'src/ui/patch_leaderboard_view.ts',
+  'src/ui/friend_awards_available_core.ts',
   'src/ui/hud/referral_cards/referral_reward_core.ts',
   'src/ui/hud/courier/courier_core.ts',
   'src/ui/hud/referral_cards/referral_cards_view.ts',
@@ -3104,6 +3109,27 @@ const UI_PAINTER_HELPERS = [
 // the English catalog, it is a maintainer fix during the release locale fill:
 // contributors do not edit those files.
 const UI_DOM_MODULES = [
+  'src/ui/hud/custom_awards/custom_award_celebrations.ts',
+  'src/ui/wallet_picker_modal.ts',
+  'src/ui/commerce_chrome_policy.ts',
+  'src/ui/homepage_header_reserve.ts',
+  'src/ui/private_realm_weekend_news.ts',
+  'src/ui/hud/custom_awards/custom_award_reveal_dom.ts',
+  // Friend Awards (player-created achievements): hub tab painters, dialogs, inboxes,
+  // and the shell reveal all build DOM or read the document.
+  'src/ui/account_portrait_lightbox.ts',
+  'src/ui/custom_award_form_fields.ts',
+  'src/ui/custom_award_game_inbox.ts',
+  'src/ui/custom_award_home_inbox.ts',
+  'src/ui/custom_award_inbox_cursor.ts',
+  'src/ui/custom_award_realm_activity.ts',
+  'src/ui/custom_award_shell_reveal.ts',
+  'src/ui/friend_award_detail_dialog.ts',
+  'src/ui/friend_awards/authored.ts',
+  'src/ui/friend_awards/lists.ts',
+  'src/ui/friend_awards_board.ts',
+  'src/ui/friend_awards_hub.ts',
+  'src/ui/hud/custom_awards/custom_award_confetti.ts',
   'src/ui/footer_shell.ts',
   'src/ui/hud/referral_cards/referral_reward_celebration_window.ts',
   'src/ui/hud/referral_cards/referral_cards_controller.ts',

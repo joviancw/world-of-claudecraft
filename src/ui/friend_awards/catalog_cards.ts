@@ -1,0 +1,76 @@
+// Catalog card + detail payload builders shared by the Browse, Available and
+// My creations tabs.
+
+import type { CustomAwardCatalogEntry, CustomAwardTemplateView } from '../../world_api/deeds';
+import { catalogVisibilityLabelKey } from '../custom_award_catalog_visibility';
+import { customAwardSlotsLabel } from '../custom_award_slots_label';
+import { esc } from '../esc';
+import type { FriendAwardCatalogDetail } from '../friend_award_detail_dialog';
+import { t } from '../i18n';
+import { catalogSoundBadgeHtml, isCatalogSoundPending } from './catalog_sound_state_core';
+
+export function catalogDetailFromEntry(entry: CustomAwardCatalogEntry): FriendAwardCatalogDetail {
+  return {
+    kind: 'catalog',
+    id: entry.id,
+    title: entry.title,
+    description: entry.description,
+    authorName: entry.authorName,
+    maxGrants: entry.maxGrants,
+    grantsUsed: entry.grantsUsed,
+    exhausted: entry.exhausted,
+    ...(entry.recipients ? { recipients: entry.recipients } : {}),
+    ...(entry.alertSoundUrl ? { alertSoundUrl: entry.alertSoundUrl } : {}),
+  };
+}
+
+export function templateDetail(
+  row: CustomAwardTemplateView,
+  giverName: string,
+): FriendAwardCatalogDetail {
+  return {
+    kind: 'catalog',
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    authorName: giverName,
+    maxGrants: row.maxGrants,
+    grantsUsed: row.grantsUsed,
+    exhausted: row.exhausted,
+    ...(row.alertSoundUrl ? { alertSoundUrl: row.alertSoundUrl } : {}),
+  };
+}
+
+export function catalogCardHtml(entry: CustomAwardCatalogEntry): string {
+  return (
+    `<article class="fa-catalog-card fa-catalog-card--clickable" data-catalog-id="${entry.id}" role="button" tabindex="0" ` +
+    `aria-label="${esc(t('friendAwards.detailOpen', { title: entry.title }))}">` +
+    `<h3 class="fa-catalog-title">${esc(entry.title)}</h3>` +
+    (entry.description ? `<p class="fa-catalog-desc">${esc(entry.description)}</p>` : '') +
+    `<p class="fa-catalog-meta">${esc(t('friendAwards.catalogAuthor', { name: entry.authorName }))}</p>` +
+    `<p class="fa-catalog-slots">${esc(customAwardSlotsLabel(entry))}</p>` +
+    (isCatalogSoundPending(entry) ? catalogSoundBadgeHtml('pending') : '') +
+    (entry.recipients && entry.recipients.length > 0
+      ? `<p class="fa-catalog-meta">${esc(
+          t('friendAwards.catalogEarnedBy', { names: entry.recipients.join(', ') }),
+        )}</p>`
+      : '') +
+    `</article>`
+  );
+}
+
+export function templateCardHtml(row: CustomAwardTemplateView): string {
+  return (
+    `<article class="fa-catalog-card fa-catalog-card--clickable" data-template-id="${row.id}" role="button" tabindex="0" ` +
+    `aria-label="${esc(t('friendAwards.detailOpen', { title: row.title }))}">` +
+    `<h3 class="fa-catalog-title">${esc(row.title)}</h3>` +
+    (row.description ? `<p class="fa-catalog-desc">${esc(row.description)}</p>` : '') +
+    `<p class="fa-catalog-slots">${esc(customAwardSlotsLabel(row))}</p>` +
+    `<p class="fa-catalog-meta">${esc(
+      t('friendAwards.catalogVisibilityLine', {
+        visibility: t(catalogVisibilityLabelKey(row.defaultVisibility)),
+      }),
+    )}</p>` +
+    `</article>`
+  );
+}

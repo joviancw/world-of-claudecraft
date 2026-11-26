@@ -6,7 +6,14 @@ import type { CustomAwardLimits } from './custom_award_command';
 import { cleanCustomAwardText } from './custom_award_command';
 
 export type CustomAwardGrantResult =
-  | { kind: 'ok'; awardId: number; recipientCharacterId: number; recipientName: string }
+  | {
+      kind: 'ok';
+      awardId: number;
+      recipientCharacterId: number;
+      recipientName: string;
+      recipientAccountId: number;
+      alertSoundStorageKey?: string | null;
+    }
   | { kind: 'not_found' }
   | { kind: 'self' }
   | { kind: 'duplicate' }
@@ -88,6 +95,8 @@ export async function grantCustomAward(
     awardId: result.id,
     recipientCharacterId: recipient.characterId,
     recipientName: recipient.name,
+    recipientAccountId: recipient.accountId,
+    alertSoundStorageKey: result.alertSoundStorageKey ?? null,
   };
 }
 
@@ -125,5 +134,7 @@ export async function grantCustomAwardFromTemplate(
     awardId: result.id,
     recipientCharacterId: recipient.characterId,
     recipientName: recipient.name,
+    recipientAccountId: recipient.accountId,
+    alertSoundStorageKey: result.alertSoundStorageKey ?? null,
   };
 }

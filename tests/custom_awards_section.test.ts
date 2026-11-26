@@ -25,6 +25,7 @@ const a = (id: number, createdAt: number, hidden = false, title = `Award ${id}`)
     description: `Desc ${id}`,
     giverName: 'Thorne',
     hidden,
+    visibility: hidden ? 'secret' : 'full',
     createdAt,
   }) satisfies CustomAwardView;
 
@@ -54,9 +55,14 @@ function stubSource(list: CustomAwardView[] | null, ok = true) {
   const source: CustomAwardsSource = {
     list: async () => list,
     listGiven: async () => [],
+    inbox: async () => [],
     listPublicForName: async () => [],
     setHidden: async (id, hidden) => {
       calls.push(`hide:${id}:${hidden}`);
+      return ok;
+    },
+    setVisibility: async (id, visibility) => {
+      calls.push(`visibility:${id}:${visibility}`);
       return ok;
     },
     reject: async (id) => {
@@ -103,23 +109,25 @@ describe('CustomAwardsSection painter', () => {
     const { slot } = await mounted(stubSource([evil]).source);
     expect(slot.querySelector('img')).toBeNull();
     expect(slot.querySelector('.deed-custom-award-title')?.textContent).toBe(evil.title);
-    const hide = buttons(slot, 9)[0];
-    expect(hide.getAttribute('aria-label')).toBe(
-      t('hudChrome.customAward.hideAria', { title: evil.title }),
+    const vis = buttons(slot, 9)[0];
+    expect(vis.getAttribute('aria-label')).toBe(
+      t('hudChrome.customAward.visibilityAria', { title: evil.title }),
     );
   });
 
-  it('hides then shows an award through the source', async () => {
+  it('cycles visibility through the source', async () => {
     const { source, calls } = stubSource([a(1, 1)]);
     const { slot } = await mounted(source);
     buttons(slot, 1)[0].click();
     await flush();
-    const row = slot.querySelector('[data-custom-award="1"]');
-    expect(row?.classList.contains('is-hidden')).toBe(true);
-    expect(buttons(slot, 1)[0].textContent).toBe(t('hudChrome.customAward.show'));
+    expect(buttons(slot, 1)[0].textContent).toBe(t('hudChrome.customAward.visibilityTitleOnly'));
     buttons(slot, 1)[0].click();
     await flush();
-    expect(calls).toEqual(['hide:1:true', 'hide:1:false']);
+    const row = slot.querySelector('[data-custom-award="1"]');
+    expect(row?.classList.contains('is-hidden')).toBe(true);
+    buttons(slot, 1)[0].click();
+    await flush();
+    expect(calls).toEqual(['visibility:1:title_only', 'visibility:1:secret', 'visibility:1:full']);
   });
 
   it('rejects only on the second press and drops the row', async () => {
@@ -208,7 +216,7 @@ describe('custom awards REST client', () => {
     expect(await client.list()).toEqual([a(4, 1)]);
     expect(await client.setHidden(4, true)).toBe(true);
     expect(await client.reject(4)).toBe(true);
-    expect(seen[0].url).toBe('https://realm.test/api/custom-awards?character=42');
+    expect(seen[0].url).toBe('https://realm.test/api/custom-awards');
     expect(seen[1].url).toBe('https://realm.test/api/custom-awards/hide');
     expect(JSON.parse(String(seen[1].init?.body))).toEqual({
       character: 42,

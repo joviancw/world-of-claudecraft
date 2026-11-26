@@ -6,5 +6,5 @@ export function formatFriendAwardsLeaderboardCell(
   awards: readonly FriendAwardLeaderboardEntry[],
 ): string {
   if (awards.length === 0) return '';
-  return awards.map((a) => `${a.title} (${a.giverName})`).join('; ');
+  return awards.map((a) => (a.giverName ? `${a.title} (${a.giverName})` : a.title)).join('; ');
 }

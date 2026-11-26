@@ -9,6 +9,8 @@ const row = (id: number, recipientCharacterId: number): CustomAwardInboxRow => (
   giverName: 'Giver',
   recipientName: 'Bob',
   recipientCharacterId,
+  recipientAccountId: 99,
+  recipientPortraitUpdatedAt: null,
   createdAt: 1,
 });
 

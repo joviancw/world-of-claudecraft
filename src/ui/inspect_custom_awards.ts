@@ -11,17 +11,19 @@ export function inspectCustomAwardsHtml(awards: readonly CustomAwardView[]): str
       const desc = a.description
         ? `<div class="deed-custom-award-desc">${esc(a.description)}</div>`
         : '';
-      const by = esc(
-        t('hudChrome.customAward.givenBy', {
-          name: a.giverName,
-          date: formatDateTime(a.createdAt, { dateStyle: 'medium' }),
-        }),
-      );
+      const by = a.giverName
+        ? esc(
+            t('hudChrome.customAward.givenBy', {
+              name: a.giverName,
+              date: formatDateTime(a.createdAt, { dateStyle: 'medium' }),
+            }),
+          )
+        : '';
       return (
         `<div class="deed-custom-award">` +
         `<div class="deed-custom-award-title">${esc(a.title)}</div>` +
         desc +
-        `<div class="deed-custom-award-by">${by}</div>` +
+        (by ? `<div class="deed-custom-award-by">${by}</div>` : '') +
         `</div>`
       );
     })

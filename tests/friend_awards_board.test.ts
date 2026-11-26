@@ -10,13 +10,32 @@ function entry(over: Partial<FriendAwardsHallEntry> = {}): FriendAwardsHallEntry
     accountId: 1,
     displayName: 'Balgath',
     awardCount: 1,
-    awards: [{ title: 'MVP', giverName: 'Anna', recipientName: 'Balgath' }],
+    awards: [
+      {
+        id: 10,
+        title: 'MVP',
+        description: 'Great run',
+        giverName: 'Anna',
+        recipientName: 'Balgath',
+        createdAt: 1_700_000_000_000,
+      },
+    ],
     ...over,
   };
 }
 
-function host(): HTMLElement & { innerHTML: string } {
-  return { innerHTML: '' } as HTMLElement & { innerHTML: string };
+function host(): HTMLElement {
+  let html = '';
+  return {
+    get innerHTML() {
+      return html;
+    },
+    set innerHTML(v: string) {
+      html = v;
+    },
+    addEventListener: () => {},
+    contains: () => true,
+  } as unknown as HTMLElement;
 }
 
 describe('friend_awards_board', () => {
@@ -24,6 +43,8 @@ describe('friend_awards_board', () => {
     const html = friendAwardsRowHtml(1, entry());
     expect(html).toContain('fa-rank');
     expect(html).toContain('Balgath');
+    expect(html).toContain('fa-award-chip');
+    expect(html).toContain('data-fa-award-id="10"');
     expect(html).toContain('MVP');
     expect(html).toContain('Anna');
     expect(html).toContain(`data-label="${t('friendAwards.countCol')}"`);
@@ -36,8 +57,8 @@ describe('friend_awards_board', () => {
         displayName: 'Alt, Main',
         awardCount: 2,
         awards: [
-          { title: 'A', giverName: 'G1', recipientName: 'Main' },
-          { title: 'B', giverName: 'G2', recipientName: 'Alt' },
+          { id: 1, title: 'A', description: '', giverName: 'G1', recipientName: 'Main', createdAt: 1 },
+          { id: 2, title: 'B', description: '', giverName: 'G2', recipientName: 'Alt', createdAt: 2 },
         ],
       }),
     );

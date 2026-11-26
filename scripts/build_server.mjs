@@ -15,7 +15,7 @@ await esbuild.build({
   bundle: true,
   platform: 'node',
   format: 'cjs',
-  external: ['pg-native', 'bufferutil', 'utf-8-validate'],
+  external: ['pg-native', 'bufferutil', 'utf-8-validate', 'sharp'],
   outfile: 'dist-server/server.cjs',
   alias: { '#bot-detector': usePrivate ? privateImpl : stubImpl },
 });

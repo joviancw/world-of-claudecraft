@@ -5,10 +5,13 @@
 // documented no-data values; the server owns ownership and the realm gate.
 
 import { apiUrl } from '../client_origin';
+import { parseCustomAwardVisibility } from '../sim/custom_award_visibility';
+import { fetchCustomAwardInbox } from './custom_award_inbox_client';
 import type {
   CustomAwardGivenView,
   CustomAwardsSource,
   CustomAwardView,
+  CustomAwardVisibilityWire,
 } from '../world_api/deeds';
 
 export interface CustomAwardsAuth {
@@ -30,12 +33,16 @@ function asView(raw: unknown): CustomAwardView | null {
   ) {
     return null;
   }
+  const visibility =
+    parseCustomAwardVisibility(r.visibility) ??
+    (r.hidden ? 'secret' : ('full' as CustomAwardVisibilityWire));
   return {
     id: r.id,
     title: r.title,
     description: r.description,
     giverName: r.giverName,
     hidden: r.hidden,
+    visibility,
     createdAt: r.createdAt,
   };
 }
@@ -144,7 +151,13 @@ export function customAwardsClient(
         return null;
       }
     },
+    async inbox() {
+      const a = auth();
+      return fetchCustomAwardInbox(a.token, a.base, 0, fetchImpl);
+    },
     setHidden: (awardId, hidden) => post('/api/custom-awards/hide', { award: awardId, hidden }),
+    setVisibility: (awardId, visibility) =>
+      post('/api/custom-awards/visibility', { award: awardId, visibility }),
     reject: (awardId) => post('/api/custom-awards/reject', { award: awardId }),
   };
 }

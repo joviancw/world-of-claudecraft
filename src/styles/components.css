@@ -3424,6 +3424,24 @@
   #leaderboard-window .lb-row-deeds {
     grid-template-columns: 56px minmax(0, 1fr) 96px minmax(110px, 240px);
   }
+  #leaderboard-window .lb-row-patch {
+    display: grid;
+    align-items: center;
+    column-gap: 8px;
+    grid-template-columns: 56px 40px minmax(0, 1fr) 96px;
+  }
+  #leaderboard-window .lb-patch-portrait {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+  }
+  #leaderboard-window .lb-patch-portrait .account-portrait-chip--empty {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--color-white) 6%, transparent);
+  }
   #leaderboard-window .lb-row-dev {
     grid-template-columns: 56px minmax(0, 1fr) 170px 110px;
   }
@@ -11538,6 +11556,9 @@
   .deeds-cat-titles {
     margin-top: 0;
   }
+  .deed-search[hidden] {
+    display: none;
+  }
   .deeds-cat-divider {
     flex: none;
     margin: 6px 0 4px;
@@ -11754,6 +11775,16 @@
     display: flex;
     gap: 6px;
     flex-wrap: wrap;
+    align-items: center;
+  }
+  .custom-award-issue-sound-wait {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .custom-award-issue-sound-wait .custom-award-sound-wait.woc-spinner,
+  .custom-award-issue-sound-wait .woc-spinner {
+    margin-right: 0;
   }
   .deeds-custom-award-status-ok {
     font-size: 12px;

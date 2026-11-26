@@ -2,15 +2,24 @@
 
 import { fetchCustomAwardActivity } from '../net/custom_award_activity_client';
 import type { CustomAwardInboxRow } from '../world_api/deeds';
-import type { Hud } from './hud';
 import { readInboxCursor, writeInboxCursor } from './custom_award_inbox_cursor';
-import { celebrateCustomAwardOnShell } from './custom_award_shell_reveal';
+import { customAwardInboxForOwnedCharacter } from './custom_award_inbox_recipient';
 import { registerCustomAwardRealmActivityPoke } from './custom_award_notify_poke';
+import { celebrateCustomAwardOnShell } from './custom_award_shell_reveal';
+import type { Hud } from './hud';
 
 const POLL_MS = 8_000;
 
 export function realmActivityCursorKey(username: string): string {
   return `woc_friend_award_activity_since:${username}`;
+}
+
+/** Shell toasts for grants to your characters are owned by the account inbox poll. */
+export function filterRealmActivityForShell(
+  rows: readonly CustomAwardInboxRow[],
+  ownedCharacterIds: readonly number[],
+): CustomAwardInboxRow[] {
+  return rows.filter((row) => !customAwardInboxForOwnedCharacter(row, ownedCharacterIds));
 }
 
 export interface CustomAwardRealmActivityDeps {
@@ -19,6 +28,7 @@ export interface CustomAwardRealmActivityDeps {
   base: () => string;
   signedIn: () => boolean;
   hud: () => Hud | null;
+  ownedCharacterIds: () => Promise<number[]>;
 }
 
 export function startCustomAwardRealmActivity(deps: CustomAwardRealmActivityDeps): () => void {
@@ -40,13 +50,13 @@ export function startCustomAwardRealmActivity(deps: CustomAwardRealmActivityDeps
       let maxId = since;
       const inWorld = document.body.classList.contains('game-active');
       const hud = deps.hud();
-      const toShow = rows.length > 8 ? rows.slice(-8) : rows;
+      const capped = rows.length > 8 ? rows.slice(-8) : rows;
+      const ownedCharacterIds = inWorld ? [] : await deps.ownedCharacterIds();
+      const toShow = inWorld ? capped : filterRealmActivityForShell(capped, ownedCharacterIds);
       for (const row of rows) maxId = Math.max(maxId, row.id);
       for (const row of toShow) {
-        if (inWorld && hud) hud.notifyRealmFriendAward(row);
-        else {
-          celebrateCustomAwardOnShell(row, { isRecipient: false });
-        }
+        if (inWorld && hud) hud.customAwards.realmActivity(row);
+        else celebrateCustomAwardOnShell(row, { isRecipient: false });
       }
       writeInboxCursor(key, maxId);
     } finally {

@@ -2,14 +2,17 @@
 process.env.DATABASE_URL ||= 'postgres://test:test@127.0.0.1:5433/wocc_custom_awards_routes';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type {
+  CustomAwardTemplateRow,
+  CustomAwardTemplatesStore,
+} from '../../server/custom_award_templates_db';
+import { setCustomAwardsService } from '../../server/custom_awards_bridge';
 import type { CustomAwardRow, CustomAwardsStore } from '../../server/custom_awards_db';
-import type { CustomAwardTemplateRow, CustomAwardTemplatesStore } from '../../server/custom_award_templates_db';
 import {
   type CustomAwardsRuntime,
   configureCustomAwardsRuntime,
   routes,
 } from '../../server/custom_awards_routes';
-import { setCustomAwardsService } from '../../server/custom_awards_bridge';
 import type { Ctx, Method, RouteDef } from '../../server/http/types';
 import { fakeCtx } from './helpers/fake_ctx';
 import type { FakeRes } from './helpers/fake_http';
@@ -23,6 +26,7 @@ const award: CustomAwardRow = {
   description: 'Pulled the whole room.',
   giverName: 'Thorne',
   hidden: false,
+  visibility: 'full',
   createdAt: 1_700_000_000,
 };
 
@@ -77,6 +81,11 @@ function fakeStore(): CustomAwardsStore {
       calls.push(`hide:${accountId}:${id}:${hidden}`);
       return accountId === OWNER && id === award.id;
     },
+    setVisibility: async (accountId, id, visibility) => {
+      calls.push(`visibility:${accountId}:${id}:${visibility}`);
+      return accountId === OWNER && id === award.id;
+    },
+    listPatchScoreboard: async () => [],
     reject: async (accountId, id) => {
       calls.push(`reject:${accountId}:${id}`);
       return accountId === OWNER && id === award.id;
@@ -89,8 +98,11 @@ const template: CustomAwardTemplateRow = {
   title: 'MVP',
   description: 'Carried the run.',
   isPublic: false,
+  defaultVisibility: 'full',
   maxGrants: null,
   grantsUsed: 0,
+  alertSoundStatus: 'ready',
+  alertSoundStorageKey: null,
   createdAt: 1_700_000_100,
 };
 
@@ -100,6 +112,7 @@ function fakeTemplates(): CustomAwardTemplatesStore {
       templateCalls.push(`catalog:${limit}:${offset}`);
       return [];
     },
+    listUsedAlertSoundIds: async () => [],
     listFor: async (cid) => {
       templateCalls.push(`listTemplates:${cid}`);
       return [template];
@@ -108,12 +121,22 @@ function fakeTemplates(): CustomAwardTemplatesStore {
       templateCalls.push(`listTemplatesAccount:${accountId}`);
       return [template];
     },
-    create: async (cid, title, titleKey, description, isPublic, maxGrants, max) => {
+    create: async (
+      cid,
+      title,
+      titleKey,
+      description,
+      isPublic,
+      maxGrants,
+      _defaultVisibility,
+      max,
+    ) => {
       templateCalls.push(
         `create:${cid}:${title}:${titleKey}:${description}:${isPublic}:${maxGrants}:${max}`,
       );
-      return 'ok';
+      return { kind: 'ok', id: template.id };
     },
+    setAlertSoundStatus: async () => {},
     patch: async (accountId, id, fields) => {
       templateCalls.push(`patch:${accountId}:${id}:${JSON.stringify(fields)}`);
       return 'ok';
@@ -131,6 +154,7 @@ function fakeTemplates(): CustomAwardTemplatesStore {
             titleKey: 'mvp',
             description: template.description,
             isPublic: template.isPublic,
+            defaultVisibility: template.defaultVisibility,
             maxGrants: template.maxGrants,
             grantsUsed: template.grantsUsed,
           }

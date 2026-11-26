@@ -8,10 +8,12 @@
 import { customTitleId } from '../sim/custom_titles';
 import type { CustomAwardsSource, CustomAwardView } from '../world_api/deeds';
 import {
-  applyCustomAwardHidden,
   applyCustomAwardRejected,
+  applyCustomAwardVisibility,
+  customAwardVisibilityLabelKey,
   type CustomAwardRowModel,
   customAwardsSectionModel,
+  nextCustomAwardVisibility,
 } from './custom_awards_view';
 import { rememberCustomTitleText } from './custom_title_text';
 import { formatDateTime, t } from './i18n';
@@ -148,10 +150,10 @@ export class CustomAwardsSection {
     actions.append(
       this.button(
         doc,
-        row.hidden ? 'hudChrome.customAward.show' : 'hudChrome.customAward.hide',
-        row.hidden ? 'hudChrome.customAward.showAria' : 'hudChrome.customAward.hideAria',
+        customAwardVisibilityLabelKey(row.visibility),
+        'hudChrome.customAward.visibilityAria',
         row.title,
-        () => this.setHidden(row.id, !row.hidden),
+        () => this.cycleVisibility(row.id, row.visibility),
       ),
       this.button(
         doc,
@@ -189,13 +191,14 @@ export class CustomAwardsSection {
     this.paint();
   }
 
-  private setHidden(id: number, hidden: boolean): void {
+  private cycleVisibility(id: number, visibility: CustomAwardRowModel['visibility']): void {
     const src = this.source();
     if (!src || !this.list) return;
+    const next = nextCustomAwardVisibility(visibility);
     this.confirmingId = null;
-    void src.setHidden(id, hidden).then((ok) => {
+    void src.setVisibility(id, next).then((ok) => {
       this.failed = !ok;
-      if (ok && this.list) this.list = applyCustomAwardHidden(this.list, id, hidden);
+      if (ok && this.list) this.list = applyCustomAwardVisibility(this.list, id, next);
       this.paint();
     });
   }

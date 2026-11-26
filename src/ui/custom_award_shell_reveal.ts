@@ -1,6 +1,7 @@
 // Friend-award celebration on the homepage shell (same overlay as in-game).
 
 import type { CustomAwardInboxRow } from '../world_api/deeds';
+import { customAwardRevealPortraitFields } from './custom_award_reveal_portrait';
 import { CustomAwardRevealPainter } from './hud/custom_awards/custom_award_reveal_painter';
 import { customAwardRevealDedupeKey } from './hud/custom_awards/custom_award_reveal_view';
 
@@ -18,8 +19,14 @@ function shellRevealPainter(): CustomAwardRevealPainter {
   return painter;
 }
 
+export type CustomAwardShellCelebrateRow = Pick<
+  CustomAwardInboxRow,
+  'recipientName' | 'title' | 'giverName' | 'description'
+> &
+  Partial<Pick<CustomAwardInboxRow, 'recipientAccountId' | 'recipientPortraitUpdatedAt' | 'alertSoundUrl'>>;
+
 export function celebrateCustomAwardOnShell(
-  row: Pick<CustomAwardInboxRow, 'recipientName' | 'title' | 'giverName' | 'description'>,
+  row: CustomAwardShellCelebrateRow,
   opts: { isRecipient: boolean },
 ): void {
   const parts = { recipient: row.recipientName, title: row.title, giver: row.giverName };
@@ -28,9 +35,11 @@ export function celebrateCustomAwardOnShell(
     title: parts.title,
     giver: parts.giver,
     description: row.description,
+    ...customAwardRevealPortraitFields(row),
+    alertSoundUrl: row.alertSoundUrl,
     isRecipient: opts.isRecipient,
     playSound: true,
-    dedupeKey: customAwardRevealDedupeKey(parts),
+    dedupeKey: `${customAwardRevealDedupeKey(parts)}\0${opts.isRecipient ? 'earned' : 'spectator'}`,
   });
 }
 

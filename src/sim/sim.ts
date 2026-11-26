@@ -333,10 +333,12 @@ import {
   type GuildRosterInfo,
   LEADERBOARD_PAGE_SIZE,
   type LeaderboardPage,
+  type PatchLeaderboardPage,
   paginateDeedsLeaderboard,
   paginateDevLeaderboard,
   paginateGuildLeaderboard,
   paginateLeaderboard,
+  paginatePatchLeaderboard,
 } from './leaderboard_page';
 import { entityLineOfSightClear } from './line_of_sight_elevation';
 import { cloneGearSet } from './loadout_gear';
@@ -444,6 +446,7 @@ import { farmPatchesFor } from './moved_objects';
 import { savedGearFor } from './muster_pike';
 import { updateNpc } from './npc_update';
 import * as nythraxisReadouts from './nythraxis_raid_readouts';
+import { offlineDailyRewardLeaderboard } from './offline_daily_leaderboard';
 import { offlineLeaderboardRows } from './offline_leaderboard';
 import {
   grantDevotionFromBlock,
@@ -4576,10 +4579,9 @@ export class Sim {
     const rows = offlineLeaderboardRows(this.players, this.entities); // offline_leaderboard.ts
     return Promise.resolve(paginateLeaderboard(rows, page, pageSize));
   }
-  // Guilds are a server-only social system (they live in the server's social DB,
-  // never in the deterministic sim), so the offline world ranks no guilds: an
-  // empty page, paged through the same helper so the board renders its empty
-  // state. Online play overrides this with the cached, realm-scoped server query.
+  // Guilds are a server-only social system (the server's social DB, never the
+  // deterministic sim), so offline ranks none: an empty page through the same
+  // helper. Online play overrides this with the cached, realm-scoped server query.
   guildLeaderboard(page = 0, pageSize = LEADERBOARD_PAGE_SIZE): Promise<GuildLeaderboardPage> {
     return Promise.resolve(paginateGuildLeaderboard([], page, pageSize));
   }
@@ -4589,17 +4591,18 @@ export class Sim {
   guildRoster(_name: string): Promise<GuildRosterInfo | null> {
     return Promise.resolve(null);
   }
-  // The developer board is sourced from GitHub's contributor stats, which the
-  // offline world cannot fetch, so it ranks none: an empty page through the same
-  // helper. Online play overrides this with the cached server query.
+  // The developer board is sourced from GitHub's contributor stats, which offline
+  // cannot fetch: an empty page through the same helper. Online overrides this.
   devLeaderboard(page = 0, pageSize = LEADERBOARD_PAGE_SIZE): Promise<DevLeaderboardPage> {
     return Promise.resolve(paginateDevLeaderboard([], page, pageSize));
   }
   // The Renown board is account-level (accounts live only on the server), so
-  // the offline sandbox ranks none: an empty page through the same helper, and
-  // never a self row. Online play overrides this with the cached server query.
+  // offline ranks none: an empty page, never a self row. Online overrides this.
   deedsLeaderboard(page = 0, pageSize = LEADERBOARD_PAGE_SIZE): Promise<DeedsLeaderboardPage> {
     return Promise.resolve(paginateDeedsLeaderboard([], page, pageSize));
+  }
+  patchLeaderboard(page = 0, pageSize = LEADERBOARD_PAGE_SIZE): Promise<PatchLeaderboardPage> {
+    return Promise.resolve(paginatePatchLeaderboard([], page, pageSize));
   }
 
   // The offline constant readout (#1307) lives in daily_rewards_stub.ts, the
@@ -4612,14 +4615,7 @@ export class Sim {
     page = 0,
     pageSize = LEADERBOARD_PAGE_SIZE,
   ): Promise<DailyRewardLeaderboardPage> {
-    return Promise.resolve({
-      day: '1970-01-01',
-      leaders: [],
-      page: Math.max(0, Math.floor(page)),
-      pageCount: 1,
-      total: 0,
-      pageSize,
-    });
+    return offlineDailyRewardLeaderboard(page, pageSize);
   }
   async spinDailyReward(): Promise<DailyRewardSpinResult> {
     const status = await this.dailyRewards();
@@ -6009,8 +6005,7 @@ export class Sim {
         // stay perpetually dirty for the tick-tail evaluator).
         const wasUnrested = meta.restedXp === 0;
         updateRested(p, meta, this.worldContent.props.buildings, {
-          alwaysAccrueOutOfCombat:
-            this.cfg.privateRealm?.leveling.alwaysRestedAccrual === true,
+          alwaysAccrueOutOfCombat: this.cfg.privateRealm?.leveling.alwaysRestedAccrual === true,
         });
         if (wasUnrested && meta.restedXp > 0) deedsMod.markDeedsDirty(this.ctx, p.id);
         if (meta.pendingGatherGrants.length > 0) {

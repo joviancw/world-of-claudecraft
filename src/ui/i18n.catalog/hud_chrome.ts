@@ -446,6 +446,14 @@ export const hudChromeStrings = {
     empty: 'No awards yet. A friend can give you one with /award.',
     givenBy: 'Awarded by {name} on {date}',
     hiddenTitle: '{title} (hidden)',
+    visibilityFull: 'Public: full',
+    visibilityTitleOnly: 'Public: title only',
+    visibilitySecret: 'Secret',
+    visibilityField: 'How this award appears to others',
+    visibilityAria: 'Change visibility for {title}',
+    catalogVisibilityHidden: 'Hidden',
+    catalogVisibilityTitleOnly: 'Title only',
+    catalogVisibilityFull: 'Fully visible',
     hide: 'Hide',
     show: 'Show',
     reject: 'Reject',
@@ -458,7 +466,7 @@ export const hudChromeStrings = {
     wearTitleAria: 'Wear {title} as your title',
     removeTitleAria: 'Stop wearing {title} as your title',
     actionFailed: 'That change could not be saved. Try again later.',
-  // Saved award templates (custom_award_templates_section.ts).
+  // Saved award templates (src/ui/friend_awards/authored.ts).
     templatesSectionTitle: 'Your Awards',
     templatesHint: 'Create an award here, then issue it to a friend by character name.',
     templatesEmpty: 'No saved awards yet. Create one above.',
@@ -485,6 +493,9 @@ export const hudChromeStrings = {
     templatesIssued: 'Award sent.',
     templatesDailyCap: 'You reached the daily limit for sending awards.',
     templatesPublicLabel: 'Show in the public achievements catalog',
+    templatesDefaultVisibilityField: 'Catalog visibility',
+    templatesDefaultVisibilityHint:
+      'Hidden keeps it out of the catalog. Title only hides the description until someone earns it. Once anyone earns it, the catalog shows everything, including who earned it.',
     templatesMaxEarnersLabel: 'Max earners (blank = unlimited)',
     templatesGrantsLine: '{used} of {max} earned',
     templatesGrantsUnlimited: '{used} earned (no cap)',
@@ -1985,7 +1996,10 @@ export const hudChromeStrings = {
     tabPlayers: 'Players',
     friendAwardsCol: 'Friend awards',
     tabGuilds: 'Guilds',
+    tabPatch: 'Patch',
     tabDevs: 'Developers',
+    patchScoreCol: 'Patch score',
+    patchEmpty: 'No patch scores yet.',
     // Guild-board column headers + the guild-tab empty state.
     guildName: 'Guild',
     members: 'Members',
@@ -10702,6 +10716,7 @@ export const hudChromeStrings = {
     // Border options are named by their DEED (a border reward carries a slug,
     // never player-facing display text of its own).
     cosmeticsSection: 'Titles and Borders',
+    friendAwardsSection: 'Friend Awards',
     titlesSection: 'Titles',
     // UNRENDERED since the picker groups took their accessible name from the
     // visible headings (aria-labelledby); kept because the shipped locale

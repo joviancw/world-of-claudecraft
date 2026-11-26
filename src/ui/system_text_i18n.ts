@@ -18,6 +18,7 @@
 // moved above a specific one silently swallows it.
 
 import { DELVE_LIST, DUNGEON_LIST } from '../sim/data';
+import { parseCustomAwardAnnouncement, parseCustomAwardSent } from './custom_award_log_feedback';
 import {
   delveText,
   dungeonDisplayNameFromSource,
@@ -29,10 +30,6 @@ import {
 import { formatMoney as formatLocalizedMoney, formatNumber, t } from './i18n';
 import type { TranslationKey } from './i18n.catalog';
 import { localizeRiftPlaceName } from './rift_text_i18n';
-import {
-  parseCustomAwardAnnouncement,
-  parseCustomAwardSent,
-} from './custom_award_log_feedback';
 import { localizeServerText } from './server_i18n';
 import { localizeSimText } from './sim_i18n';
 
@@ -57,6 +54,7 @@ const CUSTOM_AWARD_EXACT: Record<string, TranslationKey> = {
   'That achievement contains a word that is not allowed.': 'hudChrome.customAward.offensive',
   'No character by that name was found on this realm.': 'hudChrome.customAward.notFound',
   'That character already has an achievement with that title.': 'hudChrome.customAward.duplicate',
+  'That achievement has no earn slots left.': 'hudChrome.customAward.exhausted',
   'The achievement could not be saved. Try again later.': 'hudChrome.customAward.failed',
 };
 

@@ -54,8 +54,18 @@ const DISCORD_ENV_KEYS = [
   'DISCORD_GUILD_ID',
 ] as const;
 
+// Operator-local .env switches (the dev realm runs private + dev commands) that
+// would change the stock-realm goldens, e.g. the /api/status shape.
+const REALM_ENV_KEYS = [
+  'PRIVATE_REALM',
+  'PRIVATE_REALM_ALWAYS_RESTED',
+  'PRIVATE_REALM_MEMBERSHIP_GEAR',
+  DEV_COMMANDS_ENV,
+] as const;
+
 function clearDiscordConfigEnv(): void {
   for (const key of DISCORD_ENV_KEYS) delete process.env[key];
+  for (const key of REALM_ENV_KEYS) delete process.env[key];
 }
 
 async function loadDispatch(): Promise<Dispatch> {
@@ -72,11 +82,13 @@ async function loadDispatch(): Promise<Dispatch> {
 
 let dispatch: Dispatch;
 let main: typeof import('../../../server/main');
-let savedDiscordEnv: Partial<Record<(typeof DISCORD_ENV_KEYS)[number], string | undefined>>;
+let savedDiscordEnv: Partial<
+  Record<(typeof DISCORD_ENV_KEYS)[number] | (typeof REALM_ENV_KEYS)[number], string | undefined>
+>;
 
 beforeAll(async () => {
   savedDiscordEnv = {};
-  for (const key of DISCORD_ENV_KEYS) {
+  for (const key of [...DISCORD_ENV_KEYS, ...REALM_ENV_KEYS]) {
     savedDiscordEnv[key] = process.env[key];
   }
   clearDiscordConfigEnv();
@@ -94,7 +106,7 @@ beforeAll(async () => {
 }, BEFORE_ALL_HOOK_TIMEOUT_MS);
 
 afterAll(() => {
-  for (const key of DISCORD_ENV_KEYS) {
+  for (const key of [...DISCORD_ENV_KEYS, ...REALM_ENV_KEYS]) {
     const value = savedDiscordEnv[key];
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;

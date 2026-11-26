@@ -3,19 +3,28 @@
 // Mirrors highscore_board.ts: host-agnostic HTML builders plus a thin loader with
 // one in-flight guard.
 
-import type { FriendAwardsHallEntry } from '../world_api/friend_awards_hall';
+import type { FriendAwardsHallAward, FriendAwardsHallEntry } from '../world_api/friend_awards_hall';
 import { esc } from './esc';
+import { wireFriendAwardHallClicks } from './friend_award_detail_dialog';
 import { formatNumber, t } from './i18n';
 
-function formatAwardsCell(entry: FriendAwardsHallEntry): string {
-  const recipientNames = new Set(entry.awards.map((a) => a.recipientName));
+function hallAwardChipLabel(award: FriendAwardsHallAward, multiRecipient: boolean): string {
+  const core = award.giverName ? `${award.title} (${award.giverName})` : award.title;
+  return multiRecipient ? `${award.recipientName}: ${core}` : core;
+}
+
+function hallAwardChipsHtml(awards: readonly FriendAwardsHallAward[]): string {
+  const recipientNames = new Set(awards.map((a) => a.recipientName));
   const multi = recipientNames.size > 1;
-  return entry.awards
+  return awards
     .map((a) => {
-      const core = `${a.title} (${a.giverName})`;
-      return multi ? `${a.recipientName}: ${core}` : core;
+      const label = hallAwardChipLabel(a, multi);
+      return (
+        `<button type="button" class="fa-award-chip" data-fa-award-id="${a.id}" ` +
+        `title="${esc(t('friendAwards.detailOpen', { title: a.title }))}">${esc(label)}</button>`
+      );
     })
-    .join('; ');
+    .join('');
 }
 
 function headHtml(): string {
@@ -31,13 +40,12 @@ function headHtml(): string {
 export function friendAwardsRowHtml(rank: number, entry: FriendAwardsHallEntry): string {
   const countLabel = t('friendAwards.countCol');
   const awardsLabel = t('friendAwards.awardsCol');
-  const awardsText = formatAwardsCell(entry);
   return (
     `<div class="fa-row${rank <= 3 ? ' fa-top' : ''}">` +
     `<span class="fa-rank">${formatNumber(rank, { maximumFractionDigits: 0 })}</span>` +
     `<span class="fa-name">${esc(entry.displayName)}</span>` +
     `<span class="fa-count" data-label="${esc(countLabel)}">${formatNumber(entry.awardCount, { maximumFractionDigits: 0 })}</span>` +
-    `<span class="fa-awards" data-label="${esc(awardsLabel)}">${esc(awardsText)}</span></div>`
+    `<span class="fa-awards" data-label="${esc(awardsLabel)}"><span class="fa-award-chips">${hallAwardChipsHtml(entry.awards)}</span></span></div>`
   );
 }
 
@@ -73,6 +81,7 @@ export function syncFriendAwardsNavVisible(visible: boolean): void {
 export async function loadFriendAwardsInto(
   host: HTMLElement | null,
   fetchHall: () => Promise<{ enabled: boolean; entries: FriendAwardsHallEntry[] }>,
+  soundBase = '',
 ): Promise<void> {
   if (!host || friendAwardsLoading) return;
   friendAwardsLoading = true;
@@ -99,4 +108,5 @@ export async function loadFriendAwardsInto(
     return;
   }
   host.innerHTML = friendAwardsBoardHtml(entries);
+  wireFriendAwardHallClicks(host, entries, soundBase);
 }

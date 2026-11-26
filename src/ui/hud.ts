@@ -258,13 +258,8 @@ import { formatMinimapCoords } from './coords';
 import { formatCount } from './count_format';
 import { classCrestId } from './crest_icon_art';
 import { hydrateCrestImageFallbacks } from './crest_image_fallback';
-import {
-  type CustomAwardAnnouncementParts,
-  parseCustomAwardAnnouncement,
-  parseCustomAwardSent,
-} from './custom_award_log_feedback';
-import { CustomAwardRevealPainter } from './hud/custom_awards/custom_award_reveal_painter';
-import { customAwardRevealDedupeKey } from './hud/custom_awards/custom_award_reveal_view';
+import { parseCustomAwardAnnouncement, parseCustomAwardSent } from './custom_award_log_feedback';
+import { pokeCustomAwardGameInbox, pokeCustomAwardRealmActivity } from './custom_award_notify_poke';
 import { DailyRewardsLauncherPoll } from './daily_rewards_launcher_core';
 import { DailyRewardsWindow, type StoreSpendResult } from './daily_rewards_window';
 import { DayNightDialPainter } from './day_night_dial_painter';
@@ -311,14 +306,11 @@ import {
   combatAbilityName,
   delveDisplayName,
   entityDisplayName,
-  itemDisplayNameFromSource,
-  itemStackDisplayName,
   mobDisplayName,
   mobHoverIdentity,
   npcDisplayName,
   npcDisplayTitle,
   npcGreeting,
-  parseSimMoney,
   questNarrative,
   questObjectiveLabel,
   questTitle,
@@ -502,6 +494,8 @@ import {
   crossHotbarResolvers,
   crossHotbarSeedActions,
 } from './hud/cross_hotbar';
+import { CustomAwardCelebrations } from './hud/custom_awards/custom_award_celebrations';
+import { CustomAwardRevealPainter } from './hud/custom_awards/custom_award_reveal_painter';
 import { createDeathPromptView, PvpResurrectPrompt, updateDeathPromptView } from './hud/death';
 import { DelveBoardController } from './hud/delve/delve_board_controller';
 import { DelveMapPainter } from './hud/delve/delve_map_painter';
@@ -731,6 +725,7 @@ import { knownItemDef, ownEntry } from './known_item';
 import { LeaderboardWindow } from './leaderboard_window';
 import { ReannounceMarker } from './live_region_reannounce';
 import { chatBubbleKind, isCombatFlavorLog, logEventCue } from './log_event_route';
+import { localizeLootText } from './loot_log_localize_core';
 import { craftedLineBody, lootQualityReceiptBody } from './loot_quality_receipt';
 import { lootQualityAriaName } from './loot_quality_view';
 import { lootRollWinBanner } from './loot_roll_win_view';
@@ -858,6 +853,11 @@ import {
 import { buildHudPreviewPrewarmUnits } from './preview_prewarm_wiring';
 import { armPreviewOpen, previewTouchQueueOf } from './preview_stand_in';
 import { applyPreviewSubject, type PreviewSubject, wocPreviewKey } from './preview_subject';
+import {
+  mountPrivateRealmAwardsPromo,
+  PRIVATE_REALM_AWARDS_PROMO_ID,
+  privateRealmAwardsPromoLabels,
+} from './private_realm_awards_promo';
 import { procAuraConsumeSelfNoteText, procAuraGainSelfNoteText } from './proc_fct_notes';
 import { buildProcOverlay } from './proc_overlay_dom';
 import { ProcOverlayPainter } from './proc_overlay_painter';
@@ -933,13 +933,7 @@ import {
 import { isTalentRowUnlockLevel } from './row_unlock_toast';
 import { seasonalItemTooltipLines } from './seasonal_item_tooltip';
 import { selfPreviewSubject, selfTryOnBody } from './self_preview_subject';
-import { localizeServerText } from './server_i18n';
-import {
-  localizeAuthoredYellSpeakerName,
-  localizeAuthoredYellText,
-  localizeSimText,
-  tSim,
-} from './sim_i18n';
+import { localizeAuthoredYellSpeakerName, localizeAuthoredYellText, tSim } from './sim_i18n';
 import { openSimpleMenu } from './simple_context_menu';
 import { livePlayerPid } from './social_row_menu_core';
 import { SocialWindow } from './social_window';
@@ -947,11 +941,6 @@ import { SpellbookWindow } from './spellbook_window';
 import { stackSizeTooltipLine } from './stack_size_tooltip_view';
 import { type StatTooltipI18n, statCellHtml, statTooltipHtml } from './stat_tooltip_view';
 import { clearOpenStoreResult, MODAL_PROMPT_SELECTOR } from './store_decision_prompt';
-import {
-  mountPrivateRealmAwardsPromo,
-  PRIVATE_REALM_AWARDS_PROMO_ID,
-  privateRealmAwardsPromoLabels,
-} from './private_realm_awards_promo';
 import {
   mountStorePromoCard,
   type StorePromoCardController,
@@ -2139,12 +2128,21 @@ export class Hud {
   private dailyRewardsButtonEl: HTMLButtonElement | null = null;
   private storePromoCard: StorePromoCardController | null = null;
   private awardsPromoCard: StorePromoCardController | null = null;
-  // After a Deeds UI issue, skip a duplicate giver banner when the server line lands.
-  private suppressCustomAwardSentCelebrateUntil = 0;
   private readonly customAwardReveal = new CustomAwardRevealPainter({
     mountParent: () => document.getElementById('ui'),
     reducedMotion: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   });
+  /** Friend-award celebrations (reveal painter + giver-banner suppression). */
+  readonly customAwards = new CustomAwardCelebrations(
+    {
+      selfName: () => this.sim.player?.name ?? '',
+      log: (text, color) => this.log(text, color),
+      refreshDeeds: () => {
+        if (this.deedsWindow.isOpen) this.deedsWindow.refreshCustomAwards();
+      },
+    },
+    this.customAwardReveal,
+  );
   // Mobile More-tray entry mirroring the desktop chest button's hidden/spin-ready
   // state (folded off the top-right rail so it never overlaps the buff/debuff bars).
   private mobileDailyRewardsButtonEl: HTMLButtonElement | null = null;
@@ -5234,7 +5232,7 @@ export class Hud {
     available: () => this.devCommandsAvailable,
     world: () => this.sim,
     closeOthers: () => this.closeOtherWindows('#dev-command-window'),
-    previewCustomAwardReveal: () => this.previewCustomAwardReveal(),
+    previewCustomAwardReveal: () => this.customAwards.preview(),
     ...this.windowFocus('#dev-command-window'),
   });
   // Bags window painter (bags_view.ts core + bags_window.ts painter). It composes
@@ -5440,7 +5438,8 @@ export class Hud {
     consumePeek: () => this.peekGuard.consume(),
     ...this.windowFocus('#deeds-window'),
     onWatchChanged: () => this.updateDeedTracker(),
-    onCustomAwardIssued: (title, recipient) => this.celebrateCustomAwardIssued(title, recipient),
+    onCustomAwardIssued: (title, recipient, reveal) =>
+      this.customAwards.issued(title, recipient, reveal),
   });
   // Professions window painter (professions_view.ts core + the composed
   // profession_identity_view model + professions_window.ts painter): the
@@ -13046,15 +13045,22 @@ export class Hud {
           const cue = logEventCue(ev.text);
           const announced = parseCustomAwardAnnouncement(ev.text);
           if (announced) {
-            this.celebrateCustomAwardUnlocked(announced);
-            if (announced.recipient === this.sim.player?.name) this.customAwardsFacetRefresh();
+            const friendAwardsLive =
+              (this.sim as import('../world_api').IWorld).customAwards !== null;
+            if (friendAwardsLive) {
+              pokeCustomAwardRealmActivity();
+              pokeCustomAwardGameInbox();
+            } else {
+              this.customAwards.unlocked(announced);
+            }
+            if (announced.recipient === this.sim.player?.name) this.customAwards.refreshDeeds();
           } else {
             if (cue.sound) audio[cue.sound]();
           }
           if (!announced && parseCustomAwardSent(ev.text)) {
             const sentLine = localizeSystemText(ev.text) ?? text;
-            if (performance.now() >= this.suppressCustomAwardSentCelebrateUntil) {
-              this.celebrateCustomAwardIssuedLine(ev.text);
+            if (!this.customAwards.suppressingSentLine) {
+              this.customAwards.issuedLine(ev.text);
             } else {
               this.log(sentLine, HUD_LOG.NOTICE);
             }
@@ -13688,7 +13694,7 @@ export class Hud {
     return lootQualityReceiptBody(
       document,
       ev,
-      (value) => this.localizeLootText(value),
+      (value) => localizeLootText(value),
       (parent, id, copy) => this.appendChatItemLink(parent, id, copy),
     );
   }
@@ -13931,133 +13937,6 @@ export class Hud {
     return localizeErrorTextCore(text, this.errorTextDeps);
   }
 
-  private localizeLootText(text: string): string {
-    // The optional xN suffix (multi-unit grants, both grant hubs emit it)
-    // routes through itemStackDisplayName so the item NAME still localizes;
-    // a greedy single capture would feed "Copper Ore x3" to the exact-name
-    // lookup and silently degrade to raw English.
-    let match = /^You receive: (.+?)( x\d+)?\.$/.exec(text);
-    if (match)
-      return t('hud.logs.lootReceiveItem', {
-        item: itemStackDisplayName(match[1], match[2]),
-      });
-    match = /^You receive (.+)\.$/.exec(text);
-    if (match)
-      return t('hud.logs.lootReceiveMoney', {
-        money: this.localizeSimMoney(match[1]),
-      });
-    match = /^You loot (.+)\.$/.exec(text);
-    if (match)
-      return t('hud.logs.lootMoney', {
-        money: this.localizeSimMoney(match[1]),
-      });
-    match = /^Rolling for (\[\[i:[A-Za-z0-9_]+\]\])\.$/.exec(text);
-    if (match) return t('hudChrome.masterLoot.rollingFor', { item: match[1] });
-    match = /^Everyone passed on (.+)\.$/.exec(text);
-    if (match) return t('itemUi.lootRoll.everyonePassed', { item: match[1] });
-    match = /^Sold (\d+) junk items? for (.+)\.$/.exec(text);
-    if (match) {
-      const n = Number(match[1]);
-      return t(n === 1 ? 'hud.logs.soldJunkOne' : 'hud.logs.soldJunkMany', {
-        count: formatNumber(n, { maximumFractionDigits: 0 }),
-        money: this.localizeSimMoney(match[2]),
-      });
-    }
-    match = /^Kept (\d+) bound cop(?:y|ies)\.$/.exec(text);
-    if (match) {
-      const n = Number(match[1]);
-      return t(n === 1 ? 'hud.logs.keptBoundOne' : 'hud.logs.keptBoundMany', {
-        count: formatNumber(n, { maximumFractionDigits: 0 }),
-      });
-    }
-    // The LOCKED twin (Masterwrought phase 18 QA, item
-    // vendor-partial-sell-locked-toast): a partial vendor sale used to report every
-    // spared copy as bound, including the ones spared because the player had LOCKED
-    // them, so the summary named the wrong reason and the player had nothing to act
-    // on. src/sim/items.ts now splits the two counts and emits this line beside the
-    // bound one, so the matcher needs both arms or the locked half ships raw English.
-    match = /^Kept (\d+) locked cop(?:y|ies)\.$/.exec(text);
-    if (match) {
-      const n = Number(match[1]);
-      return t(n === 1 ? 'hud.logs.keptLockedOne' : 'hud.logs.keptLockedMany', {
-        count: formatNumber(n, { maximumFractionDigits: 0 }),
-      });
-    }
-    match = /^(.+) assigned (.+) to (.+)\.$/.exec(text);
-    if (match)
-      return t('hudChrome.masterLoot.assigned', {
-        looter: match[1],
-        item: match[2],
-        target: match[3],
-      });
-    match = /^(.+) was not assigned and is free for all\.$/.exec(text);
-    if (match)
-      return t('hudChrome.masterLoot.unassigned', {
-        item: itemDisplayNameFromSource(match[1]),
-      });
-    // The optional xN suffix (vendor-selling a stack) routes through
-    // itemStackDisplayName so the item NAME still localizes, the same
-    // treatment as the receive/listed/bought/reclaimed arms above and below:
-    // a greedy single capture would feed "Copper Ore x2" to the exact-name
-    // lookup and silently degrade to raw English.
-    match = /^Sold (.+?)( x\d+)? for (.+)\.$/.exec(text);
-    if (match)
-      return t('hud.logs.soldItem', {
-        item: itemStackDisplayName(match[1], match[2]),
-        money: this.localizeSimMoney(match[3]),
-      });
-    match = /^Listed (.+?)( x\d+)? on the World Market for (.+)\.$/.exec(text);
-    if (match)
-      return t('itemUi.logs.listedItem', {
-        item: itemStackDisplayName(match[1], match[2]),
-        money: this.localizeSimMoney(match[3]),
-      });
-    match = /^(.+) bought your (.+) for (.+?) (?:\u2014|-) collect (.+) from the Merchant\.$/.exec(
-      text,
-    );
-    if (match)
-      return t('itemUi.logs.sellerSold', {
-        buyer: match[1],
-        item: itemDisplayNameFromSource(match[2]),
-        money: this.localizeSimMoney(match[3]),
-        proceeds: this.localizeSimMoney(match[4]),
-      });
-    match = /^Bought back (.+) for (.+)\.$/.exec(text);
-    if (match)
-      return t('itemUi.logs.boughtBackItem', {
-        item: itemDisplayNameFromSource(match[1]),
-        money: this.localizeSimMoney(match[2]),
-      });
-    match = /^Bought (.+?)( x\d+)? for (.+)\.$/.exec(text);
-    if (match)
-      return t('itemUi.logs.boughtItem', {
-        item: itemStackDisplayName(match[1], match[2]),
-        money: this.localizeSimMoney(match[3]),
-      });
-    match = /^Reclaimed (.+?)( x\d+)? from the market\.$/.exec(text);
-    if (match)
-      return t('itemUi.logs.reclaimedItem', {
-        item: itemStackDisplayName(match[1], match[2]),
-      });
-    match = /^You collect (.+) from the Merchant\.$/.exec(text);
-    if (match)
-      return t('itemUi.logs.collectedMoney', {
-        money: this.localizeSimMoney(match[1]),
-      });
-    const server = localizeServerText(text);
-    if (server !== null) return server;
-    // Sim-emitted log/error/loot text (src/sim) is English at the source; localize it
-    // here, the same way server-sent text is handled above.
-    const simLocalized = localizeSimText(text);
-    if (simLocalized !== null) return simLocalized;
-    return text;
-  }
-
-  private localizeSimMoney(text: string): string {
-    const copper = parseSimMoney(text);
-    return copper === null ? text : formatLocalizedMoney(copper);
-  }
-
   private combatLog(text: string, color: string = HUD_LOG.PLAIN): void {
     this.appendLog(this.combatLogEl, text, color);
     // Mirror the combat line to the off-screen polite live region, throttled so a
@@ -14259,84 +14138,6 @@ export class Hud {
     subtext?: string | string[],
   ): void {
     this.showBanner(text, motion, decorativeIconUrl, variant, subtext, 2600, null, bannerClass);
-  }
-
-  /** Realm-wide custom award unlock (log line from the server). */
-  celebrateCustomAwardUnlocked(parts: CustomAwardAnnouncementParts): void {
-    this.enqueueCustomAwardReveal(parts, { playSound: true });
-  }
-
-  /** Awards from the inbox poll while offline or out of chat fan-out range. */
-  /** Realm activity feed (website issue and missed chat announcements). */
-  notifyRealmFriendAward(row: import('../world_api/deeds').CustomAwardInboxRow): void {
-    const selfName = this.sim.player?.name ?? '';
-    const parts = { recipient: row.recipientName, title: row.title, giver: row.giverName };
-    if (row.recipientName === selfName) {
-      this.enqueueCustomAwardReveal(parts, { description: row.description, playSound: true });
-      void this.customAwardsFacetRefresh();
-    } else {
-      this.enqueueCustomAwardReveal(parts, { description: row.description, playSound: true });
-    }
-  }
-
-  deliverCustomAwardInboxRows(rows: readonly import('../world_api/deeds').CustomAwardInboxRow[]): void {
-    for (const row of rows) {
-      this.enqueueCustomAwardReveal(
-        { recipient: row.recipientName, title: row.title, giver: row.giverName },
-        { description: row.description, playSound: true },
-      );
-    }
-    if (rows.length > 0) void this.customAwardsFacetRefresh();
-  }
-
-  /** Giver feedback after a Deeds template issue (before the chat line may land). */
-  celebrateCustomAwardIssued(title: string, recipient: string): void {
-    this.suppressCustomAwardSentCelebrateUntil = performance.now() + 4000;
-    const giver = this.sim.player?.name ?? '';
-    this.enqueueCustomAwardReveal({ recipient, title, giver });
-    const detail = t('hudChrome.customAward.sent', { title, name: recipient });
-    this.log(detail, HUD_LOG.GOOD);
-    void this.customAwardsFacetRefresh();
-  }
-
-  private celebrateCustomAwardIssuedLine(detailLine: string): void {
-    const sent = parseCustomAwardSent(detailLine);
-    if (!sent) return;
-    const giver = this.sim.player?.name ?? '';
-    this.enqueueCustomAwardReveal({ recipient: sent.recipient, title: sent.title, giver });
-  }
-
-  private enqueueCustomAwardReveal(
-    parts: CustomAwardAnnouncementParts,
-    opts?: { playSound?: boolean; description?: string },
-  ): void {
-    const self = this.sim.player?.name ?? '';
-    this.customAwardReveal.enqueue({
-      recipient: parts.recipient,
-      title: parts.title,
-      giver: parts.giver,
-      description: opts?.description,
-      isRecipient: parts.recipient === self,
-      playSound: opts?.playSound ?? true,
-      dedupeKey: customAwardRevealDedupeKey(parts),
-    });
-  }
-
-  /** Dev Command Center: sample reveal without granting an award. */
-  previewCustomAwardReveal(): void {
-    const name = this.sim.player?.name ?? 'Adventurer';
-    this.customAwardReveal.previewRecipient({
-      recipient: name,
-      title: 'Fish Whisperer',
-      giver: 'Ann Example',
-      description: 'Caught every lurkfin in the marsh without a single splash.',
-    });
-  }
-
-  private customAwardsFacetRefresh(): void {
-    if (this.deedsWindow.isOpen) {
-      this.deedsWindow.refreshCustomAwards();
-    }
   }
 
   /** The paint half of the banner slot: renders one payload and arms the

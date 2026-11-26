@@ -34,6 +34,10 @@ import {
   type DeedsLeaderboardRow,
   type DeedsLeaderboardSelfLine,
 } from './deeds_leaderboard_view';
+import { accountPortraitChipHtml } from './account_portrait_chip';
+import { ensureAccountPortraitLightboxWire } from './account_portrait_lightbox';
+import { peekAccountPortraitSession } from './account_portrait_panel';
+import { buildPatchLeaderboardView } from './patch_leaderboard_view';
 import { buildDevLeaderboardView, type DevLeaderboardRow } from './dev_leaderboard_view';
 import { devTierBadgeDataUrl, devTierByIndex, devTierDisplayName } from './dev_tier';
 import { markDialogRoot } from './dialog_root';
@@ -80,7 +84,7 @@ import { formatFriendAwardsLeaderboardCell } from './friend_awards_leaderboard_c
 import { formatXp } from './xp_bar';
 
 /** Which high-score board the window is showing. */
-type LeaderboardBoard = 'players' | 'guilds' | 'deeds' | 'devs' | 'daily' | 'worldQuests';
+type LeaderboardBoard = 'players' | 'guilds' | 'deeds' | 'patch' | 'devs' | 'daily' | 'worldQuests';
 
 /**
  * Hud-supplied glue. The leaderboard window renders entirely from IWorld + these
@@ -117,6 +121,7 @@ export class LeaderboardWindow {
   private playerPage = 0;
   private guildPage = 0;
   private deedsPage = 0;
+  private patchPage = 0;
   private devPage = 0;
   private dailyPage = 0;
   private worldQuestPage = 0;
@@ -159,6 +164,7 @@ export class LeaderboardWindow {
   private get page(): number {
     if (this.board === 'guilds') return this.guildPage;
     if (this.board === 'deeds') return this.deedsPage;
+    if (this.board === 'patch') return this.patchPage;
     if (this.board === 'devs') return this.devPage;
     if (this.board === 'daily') return this.dailyPage;
     if (this.board === 'worldQuests') return this.worldQuestPage;
@@ -168,6 +174,7 @@ export class LeaderboardWindow {
   private set page(value: number) {
     if (this.board === 'guilds') this.guildPage = value;
     else if (this.board === 'deeds') this.deedsPage = value;
+    else if (this.board === 'patch') this.patchPage = value;
     else if (this.board === 'devs') this.devPage = value;
     else if (this.board === 'daily') this.dailyPage = value;
     else if (this.board === 'worldQuests') this.worldQuestPage = value;
@@ -203,6 +210,7 @@ export class LeaderboardWindow {
     this.playerPage = 0;
     this.guildPage = 0;
     this.deedsPage = 0;
+    this.patchPage = 0;
     this.devPage = 0;
     this.dailyPage = 0;
     this.worldQuestPage = 0;
@@ -240,7 +248,7 @@ export class LeaderboardWindow {
     const el = this.deps.root();
     const world = this.deps.world();
     markDialogRoot(el, { labelledBy: 'leaderboard-title' });
-    el.innerHTML = this.titleHtml(world.realm) + this.tabsHtml() + this.loadingBodyHtml();
+    el.innerHTML = this.titleHtml(world.realm) + this.tabsHtml(world) + this.loadingBodyHtml();
     el.querySelector('[data-close]')?.addEventListener('click', () => this.close());
     this.wireTabs(el);
     if (focus === 'open') (el.querySelector('[data-close]') as HTMLElement | null)?.focus();
@@ -255,6 +263,10 @@ export class LeaderboardWindow {
     }
     if (this.board === 'deeds') {
       await this.renderDeedsBoard(el, world, focus, seq);
+      return;
+    }
+    if (this.board === 'patch') {
+      await this.renderPatchBoard(el, world, focus, seq);
       return;
     }
     if (this.board === 'devs') {
@@ -383,6 +395,60 @@ export class LeaderboardWindow {
   // passed here (the character name would miss alts and match same-named
   // cross-realm characters). Offline (or logged out) this resolves the empty
   // state; a rejection is the error state.
+  private async renderPatchBoard(
+    el: HTMLElement,
+    world: IWorld,
+    focus: FocusTarget,
+    seq: number,
+  ): Promise<void> {
+    let result = null;
+    try {
+      result = await world.patchLeaderboard(this.page, LEADERBOARD_PAGE_SIZE);
+    } catch {
+      result = null;
+    }
+    if (seq !== this.renderSeq || el.style.display !== 'flex') return;
+    const body = el.querySelector('.lb-body');
+    if (!body) return;
+    const view = buildPatchLeaderboardView(
+      result === null ? { kind: 'error' } : { kind: 'page', page: result },
+    );
+    if (view.kind === 'error') {
+      body.innerHTML = `<div class="lb-empty lb-error" role="alert">${esc(t('game.leaderboard.retry'))}</div>`;
+      this.focusCloseAfterPage(focus);
+      return;
+    }
+    if (view.kind === 'empty') {
+      body.innerHTML = `<div class="lb-empty">${esc(t('hudChrome.leaderboard.patchEmpty'))}</div>`;
+      this.focusCloseAfterPage(focus);
+      return;
+    }
+    if (view.kind !== 'ranked') return;
+    this.page = view.page;
+    ensureAccountPortraitLightboxWire();
+    const selfPortrait = peekAccountPortraitSession();
+    body.innerHTML =
+      `<div class="lb-row lb-row-patch lb-head"><span class="lb-rank">${esc(t('game.leaderboard.rank'))}</span>` +
+      `<span class="lb-patch-portrait" aria-hidden="true"></span>` +
+      `<span class="lb-player-name">${esc(t('friendAwards.accountCol'))}</span>` +
+      `<span class="lb-patch-score">${esc(t('hudChrome.leaderboard.patchScoreCol'))}</span></div>` +
+      view.rows
+        .map((r) => {
+          const bust = r.me ? selfPortrait?.updatedAt : undefined;
+          return (
+            `<div class="lb-row lb-row-patch${r.me ? ' lb-mine' : ''}">` +
+            `<span class="lb-rank">${formatNumber(r.rank, { maximumFractionDigits: 0 })}</span>` +
+            `<span class="lb-patch-portrait">${accountPortraitChipHtml(r.accountId, bust)}</span>` +
+            `<span class="lb-player-name">${esc(r.displayName)}</span>` +
+            `<span class="lb-patch-score">${formatNumber(r.patchScore, { maximumFractionDigits: 0 })}</span>` +
+            `</div>`
+          );
+        })
+        .join('') +
+      this.pagerHtml(view.pager);
+    this.wirePager(body as HTMLElement, focus);
+  }
+
   private async renderDeedsBoard(
     el: HTMLElement,
     world: IWorld,
@@ -655,7 +721,8 @@ export class LeaderboardWindow {
   // tabindex (0 on the active tab, -1 on the rest) and aria-selected, controlling the
   // shared #lb-body-panel tabpanel, mirroring social_window/talents_window. The
   // roving Arrow/Home/End + Enter/Space handler is wired in wireTabs.
-  private tabsHtml(): string {
+  private tabsHtml(world: IWorld): string {
+    const showPatch = world.customAwards !== null;
     const tab = (board: LeaderboardBoard, label: string): string => {
       const active = this.board === board;
       return (
@@ -669,6 +736,7 @@ export class LeaderboardWindow {
       tab('players', t('hudChrome.leaderboard.tabPlayers')) +
       tab('guilds', t('hudChrome.leaderboard.tabGuilds')) +
       tab('deeds', t('hudChrome.deeds.lbTab')) +
+      (showPatch ? tab('patch', t('hudChrome.leaderboard.tabPatch')) : '') +
       (this.deps.showDevBadges() ? tab('devs', t('hudChrome.leaderboard.tabDevs')) : '') +
       tab('daily', t('hudChrome.dailyRewards.leaderboard')) +
       tab('worldQuests', t('hudChrome.leaderboard.tabWorldQuests')) +

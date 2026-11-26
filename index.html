@@ -1640,6 +1640,13 @@
           <div id="hs-leaderboard" class="hs-leaderboard" aria-live="polite">
             <div class="hs-loading" data-i18n="game.leaderboard.loading">Loading rankings…</div>
           </div>
+          <div class="hs-friend-awards-section">
+            <h3 class="hs-fa-heading" data-i18n="highscores.friendAwardsHallTitle">Friend awards hall</h3>
+            <p class="hs-fa-desc" data-i18n="highscores.friendAwardsHallDesc">Accounts ranked by friend awards earned on this realm.</p>
+            <div id="fa-hall" class="fa-hall" aria-live="polite">
+              <div class="fa-loading" data-i18n="game.leaderboard.loading">Loading rankings…</div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -1654,21 +1661,17 @@
           <p class="skeleton-desc" data-i18n="friendAwards.desc">Browse public achievements, create and issue awards, and see what players earned.</p>
           <div id="fa-inbox-toast" class="fa-inbox-toast" role="status" aria-live="polite" hidden></div>
           <div class="fa-hub-tabs" role="tablist" aria-label="Friend awards">
-            <button type="button" class="fa-tab" id="fa-tab-browse" role="tab" aria-selected="true" data-i18n="friendAwards.tabBrowse">Browse</button>
-            <button type="button" class="fa-tab" id="fa-tab-authored" role="tab" aria-selected="false" tabindex="-1" data-i18n="friendAwards.tabAuthored">My creations</button>
-            <button type="button" class="fa-tab" id="fa-tab-earned" role="tab" aria-selected="false" tabindex="-1" data-i18n="friendAwards.tabEarned">Earned</button>
-            <button type="button" class="fa-tab" id="fa-tab-given" role="tab" aria-selected="false" tabindex="-1" data-i18n="friendAwards.tabGiven">Given out</button>
-            <button type="button" class="fa-tab" id="fa-tab-hall" role="tab" aria-selected="false" tabindex="-1" data-i18n="friendAwards.tabHall">Hall</button>
+            <button type="button" class="fa-tab" id="fa-tab-browse" data-fa-tab="browse" role="tab" aria-selected="true" data-i18n="friendAwards.tabBrowse">Browse</button>
+            <button type="button" class="fa-tab" id="fa-tab-authored" data-fa-tab="authored" role="tab" aria-selected="false" tabindex="-1" data-i18n="friendAwards.tabAuthored">My creations</button>
+            <button type="button" class="fa-tab" id="fa-tab-earned" data-fa-tab="earned" role="tab" aria-selected="false" tabindex="-1" data-i18n="friendAwards.tabEarned">Earned</button>
+            <button type="button" class="fa-tab" id="fa-tab-given" data-fa-tab="given" role="tab" aria-selected="false" tabindex="-1" data-i18n="friendAwards.tabGiven">Given out</button>
+            <button type="button" class="fa-tab" id="fa-tab-available" data-fa-tab="available" role="tab" aria-selected="false" tabindex="-1" data-i18n="friendAwards.tabAvailable">Available to earn</button>
           </div>
-          <div id="fa-panel-browse" class="fa-tab-panel" role="tabpanel"></div>
-          <div id="fa-panel-authored" class="fa-tab-panel" role="tabpanel" hidden></div>
-          <div id="fa-panel-earned" class="fa-tab-panel" role="tabpanel" hidden></div>
-          <div id="fa-panel-given" class="fa-tab-panel" role="tabpanel" hidden></div>
-          <div id="fa-panel-hall" class="fa-tab-panel" role="tabpanel" hidden>
-            <div id="fa-hall" class="fa-hall" aria-live="polite">
-              <div class="fa-loading" data-i18n="game.leaderboard.loading">Loading rankings…</div>
-            </div>
-          </div>
+          <div id="fa-panel-browse" data-fa-panel="browse" class="fa-tab-panel" role="tabpanel"></div>
+          <div id="fa-panel-authored" data-fa-panel="authored" class="fa-tab-panel" role="tabpanel" hidden></div>
+          <div id="fa-panel-earned" data-fa-panel="earned" class="fa-tab-panel" role="tabpanel" hidden></div>
+          <div id="fa-panel-given" data-fa-panel="given" class="fa-tab-panel" role="tabpanel" hidden></div>
+          <div id="fa-panel-available" data-fa-panel="available" class="fa-tab-panel" role="tabpanel" hidden></div>
         </div>
       </section>
 

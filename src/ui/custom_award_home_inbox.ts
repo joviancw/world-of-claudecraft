@@ -2,12 +2,9 @@
 
 import { fetchCustomAwardInbox } from '../net/custom_award_inbox_client';
 import type { CustomAwardInboxRow } from '../world_api/deeds';
-import {
-  inboxCursorKeyForUsername,
-  readInboxCursor,
-  writeInboxCursor,
-} from './custom_award_inbox_cursor';
+import { readAccountInboxCursor, writeAccountInboxCursor } from './custom_award_inbox_cursor';
 import { celebrateCustomAwardOnShell } from './custom_award_shell_reveal';
+import { customAwardInboxForOwnedCharacter } from './custom_award_inbox_recipient';
 import { registerCustomAwardHomeInboxPoke } from './custom_award_notify_poke';
 
 const POLL_MS = 8_000;
@@ -17,11 +14,13 @@ export interface CustomAwardHomeInboxDeps {
   token: () => string | null;
   base: () => string;
   shellActive: () => boolean;
+  ownedCharacterIds: () => Promise<number[]>;
   onOpenMine: () => void;
 }
 
-function showEarnedCelebration(row: CustomAwardInboxRow): void {
-  celebrateCustomAwardOnShell(row, { isRecipient: true });
+function showInboxCelebration(row: CustomAwardInboxRow, ownedCharacterIds: readonly number[]): void {
+  const isRecipient = customAwardInboxForOwnedCharacter(row, ownedCharacterIds);
+  celebrateCustomAwardOnShell(row, { isRecipient });
 }
 
 export function startCustomAwardHomeInbox(deps: CustomAwardHomeInboxDeps): () => void {
@@ -36,15 +35,16 @@ export function startCustomAwardHomeInbox(deps: CustomAwardHomeInboxDeps): () =>
     if (!user || !token) return;
     running = true;
     try {
-      const since = readInboxCursor(inboxCursorKeyForUsername(user));
+      const ownedCharacterIds = await deps.ownedCharacterIds();
+      const since = readAccountInboxCursor(user);
       const rows = await fetchCustomAwardInbox(token, deps.base(), since);
       if (!rows || rows.length === 0) return;
       let maxId = since;
       for (const row of rows) {
         maxId = Math.max(maxId, row.id);
-        showEarnedCelebration(row);
+        showInboxCelebration(row, ownedCharacterIds);
       }
-      writeInboxCursor(inboxCursorKeyForUsername(user), maxId);
+      writeAccountInboxCursor(user, maxId);
     } finally {
       running = false;
     }

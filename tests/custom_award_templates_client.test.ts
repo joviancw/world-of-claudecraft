@@ -16,9 +16,11 @@ describe('parseCustomAwardTemplatesBody', () => {
             title: 'A',
             description: '',
             isPublic: true,
+            defaultVisibility: 'title_only',
             maxGrants: 2,
             grantsUsed: 1,
             exhausted: false,
+            alertSoundStatus: 'pending',
             createdAt: 2,
           },
         ],
@@ -29,9 +31,11 @@ describe('parseCustomAwardTemplatesBody', () => {
         title: 'A',
         description: '',
         isPublic: true,
+        defaultVisibility: 'title_only',
         maxGrants: 2,
         grantsUsed: 1,
         exhausted: false,
+        alertSoundStatus: 'pending',
         createdAt: 2,
       },
     ]);
@@ -50,6 +54,6 @@ describe('customAwardTemplatesClient issue', () => {
       () => ({ base: '', token: 't', characterId: 1 }),
       fetchImpl,
     );
-    expect(await client.issue(3, 'Ally')).toBe('not_found');
+    expect((await client.issue(3, 'Ally')).outcome).toBe('not_found');
   });
 });

@@ -2,17 +2,15 @@
 
 import { fetchCustomAwardInbox } from '../net/custom_award_inbox_client';
 import type { CustomAwardInboxRow } from '../world_api/deeds';
-import {
-  inboxCursorKeyForCharacter,
-  readInboxCursor,
-  writeInboxCursor,
-} from './custom_award_inbox_cursor';
+import { readAccountInboxCursor, writeAccountInboxCursor } from './custom_award_inbox_cursor';
+import { registerCustomAwardGameInboxPoke } from './custom_award_notify_poke';
 
 const POLL_MS = 45_000;
 
 export interface CustomAwardGameInboxDeps {
   inWorld: () => boolean;
   token: () => string | null;
+  username: () => string | null;
   base: () => string;
   characterId: () => number | null;
   onRows: (rows: readonly CustomAwardInboxRow[]) => void;
@@ -33,18 +31,18 @@ export function startCustomAwardGameInbox(deps: CustomAwardGameInboxDeps): () =>
     if (running) return;
     if (!deps.inWorld() || document.visibilityState === 'hidden') return;
     const token = deps.token();
+    const username = deps.username();
     const characterId = deps.characterId();
-    if (!token || characterId === null) return;
+    if (!token || !username || characterId === null) return;
     running = true;
     try {
-      const key = inboxCursorKeyForCharacter(characterId);
-      const since = readInboxCursor(key);
+      const since = readAccountInboxCursor(username, characterId);
       const rows = await fetchCustomAwardInbox(token, deps.base(), since);
       if (!rows || rows.length === 0) return;
       const mine = filterInboxForCharacter(rows, characterId);
       let maxId = since;
       for (const row of rows) maxId = Math.max(maxId, row.id);
-      writeInboxCursor(key, maxId);
+      writeAccountInboxCursor(username, maxId, characterId);
       if (mine.length > 0) deps.onRows(mine);
     } finally {
       running = false;
@@ -67,8 +65,10 @@ export function startCustomAwardGameInbox(deps: CustomAwardGameInboxDeps): () =>
   };
   document.addEventListener('visibilitychange', onVis);
   if (deps.inWorld() && deps.token()) start();
+  registerCustomAwardGameInboxPoke(() => void tick());
 
   return () => {
+    registerCustomAwardGameInboxPoke(() => {});
     stop();
     document.removeEventListener('visibilitychange', onVis);
   };

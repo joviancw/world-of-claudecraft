@@ -1,7 +1,8 @@
 // Cached read of the public custom-award template catalog (viewer-identical).
 
-import type { CustomAwardCatalogRow, CustomAwardTemplatesStore } from './custom_award_templates_db';
 import { type CachedRead, createCachedRead } from './cached_read';
+import type { CustomAwardCatalogRow, CustomAwardTemplatesStore } from './custom_award_templates_db';
+import { friendAwardAlertSoundUrlFromStorageKey } from './custom_award_wire';
 
 const CATALOG_TTL_MS = 30_000;
 
@@ -42,8 +43,7 @@ export function bustCustomAwardCatalog(): void {
 }
 
 export function catalogRowJson(row: CustomAwardCatalogRow): Record<string, unknown> {
-  const exhausted =
-    row.maxGrants !== null && row.maxGrants > 0 && row.grantsUsed >= row.maxGrants;
+  const exhausted = row.maxGrants !== null && row.maxGrants > 0 && row.grantsUsed >= row.maxGrants;
   return {
     id: row.id,
     title: row.title,
@@ -52,6 +52,12 @@ export function catalogRowJson(row: CustomAwardCatalogRow): Record<string, unkno
     maxGrants: row.maxGrants,
     grantsUsed: row.grantsUsed,
     exhausted,
+    recipients: row.recipients,
     createdAt: row.createdAt,
+    alertSoundStatus: row.alertSoundStatus,
+    ...((): Record<string, string> => {
+      const alertSoundUrl = friendAwardAlertSoundUrlFromStorageKey(row.alertSoundStorageKey);
+      return alertSoundUrl ? { alertSoundUrl } : {};
+    })(),
   };
 }

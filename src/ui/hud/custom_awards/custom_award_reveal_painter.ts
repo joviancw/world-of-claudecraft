@@ -1,14 +1,18 @@
 // Plays the custom-award reveal overlay: queue, sound, and five-second lifetime.
 
 import { audio } from '../../../game/audio';
+import {
+  type FriendAwardAlertAudioHandle,
+  playFriendAwardAlert,
+} from '../../../game/friend_award_alert_audio';
+import { resolveFriendAwardAlertSoundUrl } from '../../custom_award_alert_sound_url';
 import { burstCustomAwardConfetti } from './custom_award_confetti';
 import { CustomAwardRevealQueue } from './custom_award_reveal_queue';
+import { buildCustomAwardRevealRoot, paintCustomAwardRevealCard } from './custom_award_reveal_dom';
 import {
-  buildCustomAwardRevealRoot,
   CUSTOM_AWARD_REVEAL_GAP_MS,
   CUSTOM_AWARD_REVEAL_MS,
   type CustomAwardRevealPayload,
-  paintCustomAwardRevealCard,
 } from './custom_award_reveal_view';
 
 export interface CustomAwardRevealHost {
@@ -21,6 +25,7 @@ export class CustomAwardRevealPainter {
   private readonly queue = new CustomAwardRevealQueue();
   private hideTimer: ReturnType<typeof setTimeout> | null = null;
   private gapTimer: ReturnType<typeof setTimeout> | null = null;
+  private alertAudio: FriendAwardAlertAudioHandle | null = null;
   private readonly host: CustomAwardRevealHost;
 
   constructor(host: CustomAwardRevealHost) {
@@ -79,9 +84,15 @@ export class CustomAwardRevealPainter {
     const confettiParent = this.host.mountParent() ?? document.body;
     burstCustomAwardConfetti(confettiParent, payload.motion);
     if (payload.playSound) {
-      audio.achievement();
-      if (payload.isRecipient) {
-        window.setTimeout(() => audio.cosmeticUnlock(), 380);
+      const clipUrl = resolveFriendAwardAlertSoundUrl(payload.alertSoundUrl);
+      if (clipUrl) {
+        this.alertAudio = playFriendAwardAlert(clipUrl);
+      } else {
+        audio.init();
+        audio.achievement();
+        if (payload.isRecipient) {
+          window.setTimeout(() => audio.cosmeticUnlock(), 380);
+        }
       }
     }
     const dwell = payload.motion ? CUSTOM_AWARD_REVEAL_MS : Math.min(3200, CUSTOM_AWARD_REVEAL_MS);
@@ -97,6 +108,10 @@ export class CustomAwardRevealPainter {
   }
 
   private clearTimers(): void {
+    if (this.alertAudio) {
+      this.alertAudio.stop();
+      this.alertAudio = null;
+    }
     if (this.hideTimer !== null) {
       clearTimeout(this.hideTimer);
       this.hideTimer = null;

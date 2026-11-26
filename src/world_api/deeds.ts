@@ -1,5 +1,5 @@
 import type { AccountEarner } from '../sim/account_ledger';
-import type { DeedsLeaderboardPage } from '../sim/leaderboard_page';
+import type { DeedsLeaderboardPage, PatchLeaderboardPage } from '../sim/leaderboard_page';
 import type { DeedStats, PlayerClass } from '../sim/types';
 
 // ---------------------------------------------------------------------------
@@ -60,15 +60,25 @@ export interface DeedsLeaderboardSelf {
   renown?: number;
 }
 
+export interface PatchLeaderboardEntry {
+  rank: number;
+  accountId: number;
+  displayName: string;
+  patchScore: number;
+}
+
 // One player-awarded achievement on a private realm (server/custom_awards.ts),
 // owned by the SELF character. Every string except the id and timestamp is
 // player-authored text: consumers render it as text, never as markup.
+export type CustomAwardVisibilityWire = 'full' | 'title_only' | 'secret';
+
 export interface CustomAwardView {
   id: number;
   title: string;
   description: string;
   giverName: string;
   hidden: boolean;
+  visibility: CustomAwardVisibilityWire;
   // Epoch milliseconds.
   createdAt: number;
 }
@@ -92,8 +102,13 @@ export interface CustomAwardsSource {
   listPublicForName(characterName: string): Promise<readonly CustomAwardView[] | null>;
   // Hide from (or show again on) the recipient's own Book; true on success.
   setHidden(awardId: number, hidden: boolean): Promise<boolean>;
+  // Set how this award appears on public surfaces; true on success.
+  setVisibility(awardId: number, visibility: CustomAwardVisibilityWire): Promise<boolean>;
   // Turn the award down for good: it leaves the Book and cannot be re-awarded.
   reject(awardId: number): Promise<boolean>;
+  // Every award earned by any character on the account (newest first, with the
+  // recipient and alert clip, the Friend Awards "Earned" tab); null on failure.
+  inbox(): Promise<readonly CustomAwardInboxRow[] | null>;
 }
 
 // One saved award template the self character authored in the Book of Deeds.
@@ -102,9 +117,13 @@ export interface CustomAwardTemplateView {
   title: string;
   description: string;
   isPublic: boolean;
+  defaultVisibility: CustomAwardVisibilityWire;
   maxGrants: number | null;
   grantsUsed: number;
   exhausted: boolean;
+  /** Background mystants pick for celebration alert audio (private realm). */
+  alertSoundStatus?: 'pending' | 'ready' | 'failed';
+  alertSoundUrl?: string;
   // Epoch milliseconds.
   createdAt: number;
 }
@@ -117,6 +136,11 @@ export interface CustomAwardCatalogEntry {
   maxGrants: number | null;
   grantsUsed: number;
   exhausted: boolean;
+  /** Character names that earned it (public ones, newest first). */
+  recipients?: string[];
+  alertSoundUrl?: string;
+  /** Alert clip pick state; 'pending' until the realm has chosen the clip. */
+  alertSoundStatus?: 'pending' | 'ready' | 'failed';
   createdAt: number;
 }
 
@@ -127,7 +151,10 @@ export interface CustomAwardInboxRow {
   giverName: string;
   recipientName: string;
   recipientCharacterId: number;
+  recipientAccountId: number;
+  recipientPortraitUpdatedAt?: number | null;
   createdAt: number;
+  alertSoundUrl?: string;
 }
 
 export type CustomAwardIssueOutcome =
@@ -140,17 +167,24 @@ export type CustomAwardIssueOutcome =
   | 'exhausted'
   | 'busy';
 
-export type CustomAwardTemplateCreateOutcome =
-  | 'ok'
-  | 'failed'
-  | 'invalid'
-  | 'duplicate'
-  | 'capped';
+export interface CustomAwardIssueReveal {
+  recipientAccountId: number;
+  recipientPortraitUpdatedAt: number | null;
+  alertSoundUrl?: string;
+}
+
+export interface CustomAwardIssueResult {
+  outcome: CustomAwardIssueOutcome;
+  reveal?: CustomAwardIssueReveal;
+}
+
+export type CustomAwardTemplateCreateOutcome = 'ok' | 'failed' | 'invalid' | 'duplicate' | 'capped';
 
 // Templates the self character keeps and issues to other players.
 export interface CustomAwardTemplateCreateOptions {
   isPublic?: boolean;
   maxGrants?: number | null;
+  defaultVisibility?: CustomAwardVisibilityWire;
 }
 
 export type CustomAwardTemplatePatchOutcome =
@@ -163,6 +197,7 @@ export type CustomAwardTemplatePatchOutcome =
 export interface CustomAwardTemplatePatchOptions {
   isPublic?: boolean;
   maxGrants?: number | null;
+  defaultVisibility?: CustomAwardVisibilityWire;
   title?: string;
   description?: string;
 }
@@ -179,9 +214,11 @@ export interface CustomAwardTemplatesSource {
     options: CustomAwardTemplatePatchOptions,
   ): Promise<CustomAwardTemplatePatchOutcome>;
   delete(templateId: number): Promise<boolean>;
-  issue(templateId: number, recipientName: string): Promise<CustomAwardIssueOutcome>;
+  issue(templateId: number, recipientName: string): Promise<CustomAwardIssueResult>;
   // Every other character on this realm (for the issue picker); null on failure.
   listRecipientNames(): Promise<readonly string[] | null>;
+  // The public achievements catalog (Friend Awards Browse tab); null on failure.
+  catalog(): Promise<readonly CustomAwardCatalogEntry[] | null>;
 }
 
 export interface IWorldDeeds {
@@ -252,4 +289,6 @@ export interface IWorldDeeds {
   // the self row rides the page for a ranked caller, and resolves the empty
   // page on any fetch failure.
   deedsLeaderboard(page?: number, pageSize?: number): Promise<DeedsLeaderboardPage>;
+  // Friend Awards Patch scoreboard (private realm): accounts ranked by award points.
+  patchLeaderboard(page?: number, pageSize?: number): Promise<PatchLeaderboardPage>;
 }

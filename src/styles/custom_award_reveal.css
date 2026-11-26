@@ -169,6 +169,11 @@
     display: grid;
     place-items: center;
   }
+  .custom-award-reveal__crest-wrap--portrait .custom-award-reveal__portrait-chip {
+    position: relative;
+    z-index: 2;
+    filter: drop-shadow(0 0 18px color-mix(in srgb, var(--color-gold) 45%, transparent));
+  }
 
   .custom-award-reveal__ring {
     position: absolute;

@@ -6,7 +6,7 @@ describe('listPublicCustomAwardsForRecipients', () => {
     const rows = [
       { recipient_character_id: 2, title: 'Patch one', giver_name: 'Ann' },
       { recipient_character_id: 2, title: 'Patch two', giver_name: 'Bob' },
-      { recipient_character_id: 3, title: 'Hero', giver_name: 'Cy' },
+      { recipient_character_id: 3, title: 'Hero', giver_name: 'Cy', visibility: 'title_only' },
     ];
     const map = await listPublicCustomAwardsForRecipients(
       () =>
@@ -16,8 +16,10 @@ describe('listPublicCustomAwardsForRecipients', () => {
       [2, 3],
       1,
     );
-    expect(map.get(2)).toEqual([{ title: 'Patch one', giverName: 'Ann' }]);
-    expect(map.get(3)).toEqual([{ title: 'Hero', giverName: 'Cy' }]);
+    // A row without a stored visibility reads as fully visible.
+    expect(map.get(2)).toEqual([{ title: 'Patch one', giverName: 'Ann', visibility: 'full' }]);
+    // title_only shows the title but not who gave it.
+    expect(map.get(3)).toEqual([{ title: 'Hero', giverName: '', visibility: 'title_only' }]);
   });
 
   it('returns an empty map for an empty id list', async () => {

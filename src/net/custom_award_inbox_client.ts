@@ -27,6 +27,16 @@ function asInboxRow(raw: unknown): CustomAwardInboxRow | null {
   ) {
     return null;
   }
+  const recipientAccountId = asFiniteNumber(r.recipientAccountId) ?? 0;
+  const portraitRaw = r.recipientPortraitUpdatedAt;
+  const recipientPortraitUpdatedAt =
+    portraitRaw === null || portraitRaw === undefined
+      ? null
+      : asFiniteNumber(portraitRaw);
+  const alertSoundUrl =
+    typeof r.alertSoundUrl === 'string' && r.alertSoundUrl.trim() !== ''
+      ? r.alertSoundUrl.trim()
+      : undefined;
   return {
     id,
     title: r.title,
@@ -34,7 +44,10 @@ function asInboxRow(raw: unknown): CustomAwardInboxRow | null {
     giverName: r.giverName,
     recipientName: r.recipientName,
     recipientCharacterId,
+    recipientAccountId,
+    recipientPortraitUpdatedAt,
     createdAt,
+    ...(alertSoundUrl ? { alertSoundUrl } : {}),
   };
 }
 

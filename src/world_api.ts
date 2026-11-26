@@ -125,6 +125,7 @@ export type {
   DevLeaderboardPage,
   GuildLeaderboardPage,
   LeaderboardPage,
+  PatchLeaderboardPage,
 } from './sim/leaderboard_page';
 export type {
   ArenaCombatant,
@@ -381,6 +382,7 @@ export type {
   DeedsLeaderboardEntry,
   DeedsLeaderboardSelf,
   DeedsRarity,
+  PatchLeaderboardEntry,
 } from './world_api/deeds';
 export type {
   DelveCompanionInfo,

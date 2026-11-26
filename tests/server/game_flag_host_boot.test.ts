@@ -7,7 +7,10 @@
 // no line at all.
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../server/db', () => ({
+// Partial stub: the real module fills every export the import graph reaches (a
+// guard or seam reads some at load), the entries below override the I/O.
+vi.mock('../../server/db', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../server/db')>()),
   pool: { query: vi.fn(async () => ({ rows: [] })) },
   saveCharacterState: vi.fn(async () => {}),
   saveCharacterAndMarketState: vi.fn(async () => {}),
