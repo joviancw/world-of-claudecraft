@@ -262,6 +262,7 @@ import {
   issueDesktopLoginCode,
 } from './desktop_login';
 import { desktopWalletHandoffs } from './desktop_wallet_handoff';
+import { createRealmHttpServer, devTlsScheme } from './dev_tls';
 import {
   configureDiscordRuntime,
   handleDiscordCallback,
@@ -3887,7 +3888,7 @@ export async function startServer(): Promise<http.Server> {
   // Node's own default (server/http/server_timeouts.ts), so the effective behavior
   // is byte-equal to the prior implicit defaults; naming + pinning them is the
   // whole change.
-  const server = http.createServer({ maxHeaderSize: MAX_HEADER_SIZE_BYTES }, routeHttpRequest);
+  const server = createRealmHttpServer(routeHttpRequest, { maxHeaderSize: MAX_HEADER_SIZE_BYTES });
   applyServerTimeouts(server);
   server.on('clientError', handleClientError);
 
@@ -4010,7 +4011,9 @@ export async function startServer(): Promise<http.Server> {
   const banlist = warmUsernameBanlist();
   game.start();
   server.listen(config.port, () => {
-    console.log(`World of ClaudeCraft server listening on http://localhost:${config.port}`);
+    console.log(
+      `World of ClaudeCraft server listening on ${devTlsScheme(process.env)}://localhost:${config.port}`,
+    );
     if (banlist.file) console.log(usernameBanlistBootLine(banlist));
     console.log(`  REST: /api/register /api/login /api/characters /api/status`);
     console.log(`  WS:   /ws, then first message {t:"${ONLINE_WORLD_AUTH_TYPE}",token,character}`);

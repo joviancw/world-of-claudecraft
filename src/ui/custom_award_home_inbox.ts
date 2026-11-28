@@ -2,10 +2,15 @@
 
 import { fetchCustomAwardInbox } from '../net/custom_award_inbox_client';
 import type { CustomAwardInboxRow } from '../world_api/deeds';
-import { readAccountInboxCursor, writeAccountInboxCursor } from './custom_award_inbox_cursor';
-import { celebrateCustomAwardOnShell } from './custom_award_shell_reveal';
+import { drainFeedSince, recentEnoughOnFirstLook } from './custom_award_catchup_core';
+import {
+  hasAccountInboxCursor,
+  readAccountInboxCursor,
+  writeAccountInboxCursor,
+} from './custom_award_inbox_cursor';
 import { customAwardInboxForOwnedCharacter } from './custom_award_inbox_recipient';
 import { registerCustomAwardHomeInboxPoke } from './custom_award_notify_poke';
+import { celebrateCustomAwardOnShell } from './custom_award_shell_reveal';
 
 const POLL_MS = 8_000;
 
@@ -18,7 +23,10 @@ export interface CustomAwardHomeInboxDeps {
   onOpenMine: () => void;
 }
 
-function showInboxCelebration(row: CustomAwardInboxRow, ownedCharacterIds: readonly number[]): void {
+function showInboxCelebration(
+  row: CustomAwardInboxRow,
+  ownedCharacterIds: readonly number[],
+): void {
   const isRecipient = customAwardInboxForOwnedCharacter(row, ownedCharacterIds);
   celebrateCustomAwardOnShell(row, { isRecipient });
 }
@@ -37,14 +45,18 @@ export function startCustomAwardHomeInbox(deps: CustomAwardHomeInboxDeps): () =>
     try {
       const ownedCharacterIds = await deps.ownedCharacterIds();
       const since = readAccountInboxCursor(user);
-      const rows = await fetchCustomAwardInbox(token, deps.base(), since);
-      if (!rows || rows.length === 0) return;
-      let maxId = since;
-      for (const row of rows) {
-        maxId = Math.max(maxId, row.id);
-        showInboxCelebration(row, ownedCharacterIds);
-      }
-      writeAccountInboxCursor(user, maxId);
+      // The newest few are celebrated; the rest are marked seen without a popup.
+      const firstLook = !hasAccountInboxCursor(user);
+      const now = Date.now();
+      const drained = await drainFeedSince(
+        (cursor) => fetchCustomAwardInbox(token, deps.base(), cursor),
+        since,
+        { accept: (row) => !firstLook || recentEnoughOnFirstLook(row.createdAt, now) },
+      );
+      if (!drained) return;
+      if (drained.maxId === since && !firstLook) return;
+      writeAccountInboxCursor(user, drained.maxId);
+      for (const row of drained.show) showInboxCelebration(row, ownedCharacterIds);
     } finally {
       running = false;
     }

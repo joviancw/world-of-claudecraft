@@ -129,6 +129,8 @@ const REGISTRY_ONLY_PATHS = new Set<string>([
   '/api/account/portrait',
   '/api/account/portrait/:accountId',
   '/api/friend-awards/sounds/:key',
+  '/api/friend-awards/user-sounds',
+  '/api/friend-awards/user-sounds/:id/audio',
   '/api/discord/queue-pings',
   '/api/characters/:id/deeds-recent',
   '/api/characters/:id/appearance-reroll',
@@ -398,6 +400,11 @@ describe('registry completeness: migrated baseline (public reads + auth + charac
     { method: 'GET', path: '/api/account/portrait' },
     { method: 'GET', path: '/api/account/portrait/:accountId' },
     { method: 'GET', path: '/api/friend-awards/sounds/:key' },
+    { method: 'POST', path: '/api/friend-awards/user-sounds' },
+    { method: 'GET', path: '/api/friend-awards/user-sounds' },
+    { method: 'DELETE', path: '/api/friend-awards/user-sounds' },
+    { method: 'PATCH', path: '/api/friend-awards/user-sounds' },
+    { method: 'GET', path: '/api/friend-awards/user-sounds/:id/audio' },
     // The queue-pop Discord DM opt-in toggle (server/discord_queue_pings.ts):
     // registry-only on the deeds broadcasts shape.
     { method: 'GET', path: '/api/discord/queue-pings' },

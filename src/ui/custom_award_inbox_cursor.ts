@@ -10,6 +10,15 @@ export function readInboxCursor(storageKey: string): number {
   }
 }
 
+/** True once a cursor was ever stored: false on a fresh browser, where "0" is not "seen nothing". */
+export function hasInboxCursor(storageKey: string): boolean {
+  try {
+    return localStorage.getItem(storageKey) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function writeInboxCursor(storageKey: string, awardId: number): void {
   try {
     localStorage.setItem(storageKey, String(Math.max(0, awardId)));
@@ -35,6 +44,17 @@ export function readAccountInboxCursor(username: string, characterId?: number | 
   let since = 0;
   for (const key of keys) since = Math.max(since, readInboxCursor(key));
   return since;
+}
+
+/** False only when neither the account key nor the character key was ever stored. */
+export function hasAccountInboxCursor(username: string, characterId?: number | null): boolean {
+  if (hasInboxCursor(inboxCursorKeyForUsername(username))) return true;
+  return (
+    characterId !== null &&
+    characterId !== undefined &&
+    characterId > 0 &&
+    hasInboxCursor(inboxCursorKeyForCharacter(characterId))
+  );
 }
 
 export function writeAccountInboxCursor(

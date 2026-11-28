@@ -13,11 +13,35 @@ export interface CameraFollowInput {
   // value the camera itself just produced, which feeds back into a wobble. We
   // still advance lastInterpFacing so re-coupling later doesn't snap.
   cameraDriven?: boolean;
+  /** True after a left-drag orbit: the camera stays where the player left it while the
+   *  character walks, instead of settling back behind the character (see
+   *  nextCameraFreeState). Turning the character still carries the camera (the rigid term). */
+  freeCamera?: boolean;
+  /** The Left-Drag Camera Stays Put setting. Undefined counts as on (the shipped default). */
+  cameraStaysAfterOrbit?: boolean;
+}
+
+/**
+ * Whether the camera is "free" this frame: a left-drag orbit moved it, and it stays put
+ * while the character walks. Right-drag mouselook (or Mouse Camera steering) hands the
+ * heading back to the camera, which ends the free state, so the character then faces
+ * where the player looks. Steering wins when both happen at once.
+ */
+export function nextCameraFreeState(
+  prevFree: boolean,
+  steeringWithCamera: boolean,
+  orbiting: boolean,
+): boolean {
+  if (steeringWithCamera) return false;
+  if (orbiting) return true;
+  return prevFree;
 }
 
 export interface CameraFollowResult {
   camYaw: number;
   lastInterpFacing: number;
+  /** The free state to carry into the next frame (see nextCameraFreeState). */
+  freeCamera: boolean;
 }
 
 export interface CameraFollowMoveInput {
@@ -112,12 +136,19 @@ function clickMoveSettleScale(absDelta: number): number {
 
 export function updateFollowCameraYaw(input: CameraFollowInput): CameraFollowResult {
   let camYaw = input.camYaw;
+  const freeCamera =
+    input.cameraStaysAfterOrbit !== false &&
+    nextCameraFreeState(
+      input.freeCamera === true,
+      input.mouselook || input.cameraDriven === true,
+      input.orbiting,
+    );
   if (!input.mouselook && !input.cameraDriven) {
-    if (input.orbiting) return { camYaw, lastInterpFacing: input.interpFacing };
+    if (input.orbiting) return { camYaw, lastInterpFacing: input.interpFacing, freeCamera };
     let targetYaw = camYaw;
     if (input.lastInterpFacing !== null && !input.clickMoving)
       targetYaw += wrapAngle(input.interpFacing - input.lastInterpFacing);
-    if (input.moving && !input.orbiting) {
+    if (input.moving && !input.orbiting && !freeCamera) {
       const delta = wrapAngle(input.interpFacing - targetYaw);
       const clickMoveScale = input.clickMoving ? clickMoveSettleScale(Math.abs(delta)) : 1;
       const rate = input.clickMoving ? CLICK_MOVE_SETTLE_RATE * clickMoveScale : SETTLE_RATE;
@@ -129,5 +160,5 @@ export function updateFollowCameraYaw(input: CameraFollowInput): CameraFollowRes
     }
     camYaw = stepAngleToward(camYaw, targetYaw, maxAutoYawStep(input.frameDt));
   }
-  return { camYaw, lastInterpFacing: input.interpFacing };
+  return { camYaw, lastInterpFacing: input.interpFacing, freeCamera };
 }

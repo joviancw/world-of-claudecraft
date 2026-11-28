@@ -339,6 +339,10 @@ export const BOOL_SETTINGS = {
   // OS cursor cannot leave the window during rotation (otherwise it hits the
   // screen edge and the camera freezes, or slips onto a second monitor).
   lockCursorOnRotate: { def: true },
+  // on by default: a left-drag orbit leaves the camera where the player put it while the
+  // character walks. Off restores the classic behaviour, where the camera settles back
+  // behind the character as it walks. Right-drag steering is the same either way.
+  cameraStaysAfterOrbit: { def: true },
   // on by default: request that camera-drag lock with raw (unadjusted) mouse
   // input, skipping the OS pointer speed and acceleration and the cursor
   // recentering behind sudden jumps on high polling-rate mice. Off uses the

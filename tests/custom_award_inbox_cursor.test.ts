@@ -28,3 +28,14 @@ describe('writeAccountInboxCursor', () => {
     expect(localStorage.getItem(inboxCursorKeyForCharacter(2))).toBe('12');
   });
 });
+describe('hasAccountInboxCursor', () => {
+  it('is false on a fresh browser and true once either key was stored', async () => {
+    const { hasAccountInboxCursor } = await import('../src/ui/custom_award_inbox_cursor');
+    expect(hasAccountInboxCursor('alice', 2)).toBe(false);
+    writeInboxCursor(inboxCursorKeyForCharacter(2), 0);
+    expect(hasAccountInboxCursor('alice', 2)).toBe(true);
+    expect(hasAccountInboxCursor('alice')).toBe(false);
+    writeAccountInboxCursor('alice', 0);
+    expect(hasAccountInboxCursor('alice')).toBe(true);
+  });
+});

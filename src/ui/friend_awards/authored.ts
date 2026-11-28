@@ -23,8 +23,13 @@ import { openFriendAwardDetailDialog } from '../friend_award_detail_dialog';
 import { t } from '../i18n';
 import { templateCardHtml, templateDetail } from './catalog_cards';
 import type { FriendAwardsHubHost, FriendAwardsSession } from './host';
+import { elementShowing, startPendingPoll } from './pending_poll';
+import type { PendingPoll } from './pending_poll_core';
 
 const SOUND_POLL_MS = 4000;
+
+const soundPickPending = (row: CustomAwardTemplateView): boolean =>
+  isFriendAwardSoundPickPending(row.alertSoundStatus);
 
 type StatusKey = Parameters<typeof t>[0];
 
@@ -85,7 +90,7 @@ class AuthoredPanel {
   private readonly doc: Document;
   private readonly listHost: HTMLElement;
   private readonly status: HTMLElement;
-  private soundPoll: ReturnType<typeof setInterval> | null = null;
+  private soundPoll: PendingPoll | null = null;
   private disposed = false;
 
   constructor(
@@ -339,26 +344,25 @@ class AuthoredPanel {
   // ----- clip-status poll (in-place: never a full repaint) -----------------
 
   private syncPoll(rows: readonly CustomAwardTemplateView[]): void {
-    const pending = rows.some((r) => isFriendAwardSoundPickPending(r.alertSoundStatus));
-    if (pending && this.soundPoll === null && !this.disposed) {
-      this.soundPoll = setInterval(() => this.pollOnce(), SOUND_POLL_MS);
-    } else if (!pending) {
-      this.stopPoll();
-    }
+    if (this.disposed || !rows.some(soundPickPending)) return;
+    // Retries failed reads, pauses while hidden, wakes when the page regains focus; it rests
+    // (and a nudge resumes it) once no clip is picking.
+    this.soundPoll ??= startPendingPoll<readonly CustomAwardTemplateView[]>({
+      intervalMs: SOUND_POLL_MS,
+      read: () => this.templates.list(),
+      apply: (rows) => {
+        patchTemplateSoundPickIndicators(this.listHost, rows);
+        return rows.some(soundPickPending);
+      },
+      alive: () => !this.disposed,
+      canRead: () => elementShowing(this.listHost),
+    });
+    this.soundPoll.start();
   }
 
   private stopPoll(): void {
-    if (this.soundPoll === null) return;
-    clearInterval(this.soundPoll);
+    this.soundPoll?.stop();
     this.soundPoll = null;
-  }
-
-  private pollOnce(): void {
-    void this.templates.list().then((rows) => {
-      if (!rows || this.disposed) return;
-      this.syncPoll(rows);
-      patchTemplateSoundPickIndicators(this.listHost, rows);
-    });
   }
 }
 

@@ -4,6 +4,7 @@
 import { fetchCustomAwardCatalog } from '../../net/custom_award_catalog_client';
 import { customAwardTemplatesClient } from '../../net/custom_award_templates_client';
 import { customAwardsClient } from '../../net/custom_awards_client';
+import { userSoundsClient } from '../../net/friend_award_user_sounds_client';
 import type { Api } from '../../net/online';
 import {
   accountPortraitPanelShellHtml,
@@ -21,6 +22,7 @@ export function webFriendAwardsHost(api: Api): FriendAwardsHubHost {
   let cached: { token: string; session: FriendAwardsSession | null } | null = null;
   return {
     soundBase: api.base,
+    userSounds: userSoundsClient(() => ({ base: api.base, token: api.token ?? '' })),
     signedIn: () => Boolean(api.token),
     async session() {
       const token = api.token;

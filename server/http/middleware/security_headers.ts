@@ -52,8 +52,10 @@ const OAUTH_PATH_PREFIX = '/oauth/';
 // deliberately ABSENT: the game client calls the Fullscreen API (src/main.ts,
 // required for the mobile landscape orientation lock) and the Gamepad API
 // (src/game/gamepad.ts). Autoplay and screen-wake-lock are likewise excluded as
-// plausible game features a blanket deny would silently break. Everything below
-// is a sensor / capability the game never uses.
+// plausible game features a blanket deny would silently break. Microphone is
+// allowed for our own origin only (the Friend Awards "My sounds" recorder); it is
+// emitted as `microphone=(self)` below, never to embedded third parties. Everything
+// in the deny list is a sensor / capability the game never uses.
 const PERMISSIONS_POLICY_DENY_FEATURES: readonly string[] = [
   'accelerometer',
   'ambient-light-sensor',
@@ -67,7 +69,6 @@ const PERMISSIONS_POLICY_DENY_FEATURES: readonly string[] = [
   'idle-detection',
   'local-fonts',
   'magnetometer',
-  'microphone',
   'midi',
   'payment',
   'serial',
@@ -78,9 +79,10 @@ const PERMISSIONS_POLICY_DENY_FEATURES: readonly string[] = [
 // Each denied feature as `name=()` (an empty allowlist), joined into the single
 // Permissions-Policy value. Built once from the list above so the list is the
 // one source of truth.
-const PERMISSIONS_POLICY_VALUE = PERMISSIONS_POLICY_DENY_FEATURES.map(
-  (feature) => `${feature}=()`,
-).join(', ');
+const PERMISSIONS_POLICY_VALUE = [
+  ...PERMISSIONS_POLICY_DENY_FEATURES.map((feature) => `${feature}=()`),
+  'microphone=(self)',
+].join(', ');
 
 /**
  * Set the security headers on `res` for every HTTP response. A plain top-level

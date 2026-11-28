@@ -13,9 +13,10 @@
 // Takes a pool getter (read at query time, never at construction): db.ts
 // applies CUSTOM_AWARDS_SCHEMA at boot, so this module stays './db'-free.
 
+import type { Pool } from 'pg';
+import { CUSTOM_AWARD_FEED_PAGE_SIZE } from '../src/sim/custom_award_feed_page';
 import type { CustomAwardVisibility } from '../src/sim/custom_award_visibility';
 import type { PatchScoreboardRow } from '../src/sim/patch_leaderboard';
-import type { Pool } from 'pg';
 import { customAwardPublicWire, customAwardRowFromDb } from './custom_award_wire';
 
 export const CUSTOM_AWARD_VISIBILITY_SQL = `(
@@ -240,7 +241,7 @@ WHERE r.account_id = $1 AND r.realm = $2
   AND NOT a.rejected
   AND a.id > $3
 ORDER BY a.id ASC
-LIMIT 50`;
+LIMIT ${CUSTOM_AWARD_FEED_PAGE_SIZE}`;
 
 /** Realm-wide feed of new awards (website issue and in-game grants). */
 export const LIST_CUSTOM_AWARDS_ACTIVITY_SQL = `
@@ -261,7 +262,7 @@ LEFT JOIN custom_award_templates t ON t.id = a.template_id
 WHERE a.realm = $1 AND NOT a.rejected AND a.id > $2
   AND ${CUSTOM_AWARD_VISIBILITY_SQL} <> 'secret'
 ORDER BY a.id ASC
-LIMIT 50`;
+LIMIT ${CUSTOM_AWARD_FEED_PAGE_SIZE}`;
 
 export interface FriendAwardsHallDbRow {
   accountId: number;
@@ -484,10 +485,16 @@ export interface CustomAwardsStore {
   listGivenByAccount(accountId: number): Promise<CustomAwardGivenRow[]>;
   listPublicForRecipientName(recipientName: string): Promise<CustomAwardRow[]>;
   setHidden(recipientCharacterId: number, awardId: number, hidden: boolean): Promise<boolean>;
-  setVisibility(recipientAccountId: number, awardId: number, visibility: CustomAwardVisibility): Promise<boolean>;
+  setVisibility(
+    recipientAccountId: number,
+    awardId: number,
+    visibility: CustomAwardVisibility,
+  ): Promise<boolean>;
   listPatchScoreboard(realm: string, limit?: number): Promise<PatchScoreboardRow[]>;
   reject(recipientCharacterId: number, awardId: number): Promise<boolean>;
-  insertFromTemplate(input: CustomAwardInsert & { templateId: number }): Promise<CustomAwardInsertResult>;
+  insertFromTemplate(
+    input: CustomAwardInsert & { templateId: number },
+  ): Promise<CustomAwardInsertResult>;
   listInboxForAccount(accountId: number, sinceAwardId: number): Promise<CustomAwardInboxRow[]>;
   listRealmActivitySince(sinceAwardId: number): Promise<CustomAwardInboxRow[]>;
 }
@@ -568,7 +575,10 @@ export function customAwardsStore(getPool: () => Pool, realm: string): CustomAwa
       return rows.map((r) => customAwardRowFromDb(r));
     },
     async listForAccount(accountId) {
-      const { rows } = await getPool().query(LIST_CUSTOM_AWARDS_FOR_ACCOUNT_SQL, [accountId, realm]);
+      const { rows } = await getPool().query(LIST_CUSTOM_AWARDS_FOR_ACCOUNT_SQL, [
+        accountId,
+        realm,
+      ]);
       return rows.map((r) => customAwardRowFromDb(r));
     },
     async listGivenBy(giverCharacterId) {

@@ -60,6 +60,8 @@ no_charter_cards_*.png
 entry_stall.png
 pr.diff
 .devpid
+# Local self-signed HTTPS pair for LAN testing (npm run dev:cert). Never commit.
+.dev-tls/
 .codex-research/
 # Codex local state stays ignored; shared project configuration and agents are tracked.
 .codex/*

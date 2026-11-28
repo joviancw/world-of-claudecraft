@@ -8,6 +8,10 @@ import {
 } from '../src/sim/custom_award_catalog_visibility';
 import type { CustomAwardVisibility } from '../src/sim/custom_award_visibility';
 import { parseCustomAwardVisibility } from '../src/sim/custom_award_visibility';
+import {
+  createFriendAwardUserSoundsStore,
+  type FriendAwardUserSoundsStore,
+} from './friend_award_user_sounds_db';
 
 export const CUSTOM_AWARD_TEMPLATES_SCHEMA = `
 CREATE TABLE IF NOT EXISTS custom_award_templates (
@@ -257,6 +261,8 @@ export interface CustomAwardTemplateRecord {
 }
 
 export interface CustomAwardTemplatesStore {
+  /** Player-made clips the sound picker prefers (their own table, same pool). */
+  userSounds: FriendAwardUserSoundsStore;
   listFor(ownerCharacterId: number): Promise<CustomAwardTemplateRow[]>;
   listForAccount(accountId: number): Promise<CustomAwardTemplateRow[]>;
   listCatalog(limit: number, offset: number): Promise<CustomAwardCatalogRow[]>;
@@ -322,6 +328,7 @@ export function customAwardTemplatesStore(
   realm: string,
 ): CustomAwardTemplatesStore {
   return {
+    userSounds: createFriendAwardUserSoundsStore(getPool),
     async listFor(ownerCharacterId) {
       const { rows } = await getPool().query(LIST_CUSTOM_AWARD_TEMPLATES_SQL, [ownerCharacterId]);
       return rows.map((r) => rowToTemplate(r));

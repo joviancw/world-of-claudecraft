@@ -8,9 +8,10 @@ import type {
   CustomAwardIssueReveal,
   CustomAwardsSource,
   CustomAwardTemplatesSource,
+  UserSoundsSource,
 } from '../../world_api/deeds';
 
-export type FriendAwardsTab = 'browse' | 'authored' | 'earned' | 'given' | 'available';
+export type FriendAwardsTab = 'browse' | 'authored' | 'earned' | 'given' | 'available' | 'sounds';
 
 export const FRIEND_AWARDS_TABS: readonly FriendAwardsTab[] = [
   'browse',
@@ -18,6 +19,7 @@ export const FRIEND_AWARDS_TABS: readonly FriendAwardsTab[] = [
   'earned',
   'given',
   'available',
+  'sounds',
 ];
 
 /** The signed-in giver: the sources every personal tab reads and writes through. */
@@ -47,6 +49,8 @@ export interface FriendAwardsHubHost {
   catalog(): Promise<readonly CustomAwardCatalogEntry[] | null>;
   /** An award was issued: the host owns the celebration and refresh pokes. */
   onIssued(info: FriendAwardIssuedInfo): void;
+  /** The player's own award clips (the My sounds tab is hidden without it); online hosts only. */
+  readonly userSounds?: UserSoundsSource;
   /** Website only: mounts the account portrait uploader above the create form. */
   mountPortrait?(el: HTMLElement): void;
 }

@@ -113,6 +113,7 @@ function fakeTemplates(): CustomAwardTemplatesStore {
       return [];
     },
     listUsedAlertSoundIds: async () => [],
+    userSounds: { listPickCandidates: async () => [], getAudio: async () => null } as never,
     listFor: async (cid) => {
       templateCalls.push(`listTemplates:${cid}`);
       return [template];

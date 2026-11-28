@@ -1,4 +1,5 @@
 import type * as http from 'node:http';
+import type * as https from 'node:https';
 
 // node:http server timeouts + max header size, pinned as named constants. These
 // EQUAL Node's built-in defaults, so applying them changes NO runtime behavior:
@@ -54,7 +55,7 @@ export const MAX_HEADER_SIZE_BYTES = 16_384;
  * Exposed as a seam so a test can assert the effective values on a bare http.Server
  * without booting the game server.
  */
-export function applyServerTimeouts(server: http.Server): void {
+export function applyServerTimeouts(server: http.Server | https.Server): void {
   server.requestTimeout = REQUEST_TIMEOUT_MS;
   server.headersTimeout = HEADERS_TIMEOUT_MS;
   server.keepAliveTimeout = KEEP_ALIVE_TIMEOUT_MS;

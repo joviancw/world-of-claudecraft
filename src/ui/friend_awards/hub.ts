@@ -1,5 +1,5 @@
-// The Friend Awards hub controller: five tabs (browse, my creations, earned,
-// given out, available to earn) over one root. Tabs and panels are found by
+// The Friend Awards hub controller: tabs (browse, my creations, earned,
+// given out, available to earn, and on the website my sounds) over one root. Tabs and panels are found by
 // data-fa-tab / data-fa-panel, so the website view (static ids) and the in-game
 // Book of Deeds (generated shell) mount the very same hub. All state is per
 // instance: two mounted hubs never share anything.
@@ -8,6 +8,7 @@ import { paintAuthored } from './authored';
 import { paintAvailable, paintBrowse } from './browse';
 import { FRIEND_AWARDS_TABS, type FriendAwardsHubHost, type FriendAwardsTab } from './host';
 import { paintEarned, paintGiven } from './lists';
+import { paintSounds } from './sounds';
 
 export class FriendAwardsHub {
   private active: FriendAwardsTab = 'browse';
@@ -83,13 +84,16 @@ export class FriendAwardsHub {
         void paintAvailable(panel, this.host).then(finish);
         break;
       case 'earned':
-        void paintEarned(panel, this.host);
+        void paintEarned(panel, this.host).then(finish);
         break;
       case 'given':
-        void paintGiven(panel, this.host);
+        void paintGiven(panel, this.host).then(finish);
         break;
       case 'authored':
         void paintAuthored(panel, this.host).then(finish);
+        break;
+      case 'sounds':
+        void paintSounds(panel, this.host).then(finish);
         break;
     }
   }

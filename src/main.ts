@@ -3838,8 +3838,9 @@ async function startGame(
   // so the camera tracks the player's render-interpolated facing per frame
   // (same curve the character model follows) instead of the raw tick deltas -
   // that's what killed the turn stutter. While running, the orbit offset
-  // eases back to zero so the camera settles in behind the character.
+  // eases back to zero so the camera settles in behind the character (not after a left-drag).
   let lastInterpFacing: number | null = null;
+  let cameraFree = false; // a left-drag orbit leaves the camera put (camera_follow.ts)
   let wasClickMoving = false;
   // Tracks the player's dead/ghost state across frames so a respawn/release-spirit
   // edge (see isRespawnFacingResyncEdge) can resync lastInterpFacing below, the same
@@ -3909,9 +3910,12 @@ async function startGame(
       clickMoving,
       cameraDriven: input.isMouseCameraMode() && cameraMoveActive(),
       orbiting: input.leftDown && input.isCameraDragActive(),
+      freeCamera: cameraFree,
+      cameraStaysAfterOrbit: settings.get('cameraStaysAfterOrbit'),
     });
     input.camYaw = next.camYaw;
     lastInterpFacing = next.lastInterpFacing; // track through mouselook too, no snap on release
+    cameraFree = next.freeCamera;
   }
 
   // Resolve this step's movement input, folding in click-to-move (#95). Returns

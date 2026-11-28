@@ -208,7 +208,11 @@ describe('live graphics profile architecture', () => {
 // import), so it is registered here even though it lives in src/game. Paths are
 // repo-relative for the failure messages.
 const UI_PURE_CORES = [
+  'src/ui/custom_award_catchup_core.ts',
   'src/ui/friend_awards/catalog_sound_state_core.ts',
+  'src/ui/friend_awards/pending_poll_core.ts',
+  'src/ui/friend_awards/sound_recorder_core.ts',
+  'src/ui/friend_awards/sounds_view_core.ts',
   'src/ui/loot_log_localize_core.ts',
   'src/ui/hud/custom_awards/custom_award_reveal_view.ts',
   'src/ui/patch_leaderboard_view.ts',
@@ -3109,6 +3113,8 @@ const UI_PAINTER_HELPERS = [
 // the English catalog, it is a maintainer fix during the release locale fill:
 // contributors do not edit those files.
 const UI_DOM_MODULES = [
+  'src/ui/friend_awards/sound_recorder.ts',
+  'src/ui/friend_awards/pending_poll.ts',
   'src/ui/hud/custom_awards/custom_award_celebrations.ts',
   'src/ui/wallet_picker_modal.ts',
   'src/ui/commerce_chrome_policy.ts',

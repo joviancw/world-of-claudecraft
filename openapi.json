@@ -1,0 +1,828 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+      "title": "Award Image API",
+      "description": "Resource-aware local AI portrait image generation service (Award Image API v1).\n\nBase path: /api/v1. Every endpoint requires `Authorization: Bearer <API key>`. All non-2xx responses use the ErrorResponse body {code, message, retryable}. Timestamps are UTC ISO 8601 date-times ending in 'Z'.",
+      "version": "1.0.0"
+    },
+    "paths": {
+      "/api/v1/health": {
+        "get": {
+          "tags": [
+            "Award Image API v1"
+          ],
+          "summary": "Service health",
+          "description": "200 when the API and persistent queue are operational. `generator_ready=false` does not make this endpoint fail and does not stop job intake; use `accepting_jobs`.",
+          "operationId": "getHealth",
+          "responses": {
+            "200": {
+              "description": "Successful Response",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HealthResponse"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "Missing or invalid Bearer API key.",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorResponse"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "Unexpected internal error (retryable).",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorResponse"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "Service temporarily unable to serve the request, e.g. queue or storage unavailable (retryable).",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorResponse"
+                  }
+                }
+              }
+            }
+          },
+          "security": [
+            {
+              "HTTPBearer": []
+            }
+          ]
+        }
+      },
+      "/api/v1/jobs": {
+        "post": {
+          "tags": [
+            "Award Image API v1"
+          ],
+          "summary": "Submit an award image job (idempotent on request_id)",
+          "description": "Durably enqueues a job. **202** = newly accepted. **200** = idempotent duplicate: the request_id already exists with identical input; the current status is returned and no new job is created. **409** = request_id already exists with different input. Jobs are accepted whenever durable storage is available, even if `generator_ready` is false.",
+          "operationId": "submitJob",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateJobRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "202": {
+              "description": "Accepted: new job durably queued.",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/CreateJobResponse"
+                  }
+                }
+              }
+            },
+            "200": {
+              "description": "Idempotent duplicate: request_id already exists with identical input. Returns the existing job's current status.",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/CreateJobResponse"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "Missing or invalid Bearer API key.",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorResponse"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "request_id already exists with a different input payload (code request_id_conflict).",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorResponse"
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "Malformed request data (invalid UUID, checksum, field length, JSON, ...).",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorResponse"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "Unexpected internal error (retryable).",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorResponse"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "Service temporarily unable to serve the request, e.g. queue or storage unavailable (retryable).",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorResponse"
+                  }
+                }
+              }
+            }
+          },
+          "security": [
+            {
+              "HTTPBearer": []
+            }
+          ]
+        }
+      },
+      "/api/v1/jobs/{request_id}": {
+        "get": {
+          "tags": [
+            "Award Image API v1"
+          ],
+          "summary": "Get job status",
+          "operationId": "getJob",
+          "security": [
+            {
+              "HTTPBearer": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "request_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "minLength": 36,
+                "maxLength": 36,
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                "description": "Client-generated job UUID (canonical hyphenated form).",
+                "examples": [
+                  "3f2b8c1e-9a4d-4e57-8b1a-6c0d2f7e9a10"
+                ],
+                "format": "uuid",
+                "title": "Request Id"
+              },
+              "description": "Client-generated job UUID (canonical hyphenated form)."
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Successful Response",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/JobStatusResponse"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "Missing or invalid Bearer API key.",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorResponse"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "Unknown request_id.",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorResponse"
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "Malformed request data (invalid UUID, checksum, field length, JSON, ...).",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorResponse"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "Unexpected internal error (retryable).",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorResponse"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "Service temporarily unable to serve the request, e.g. queue or storage unavailable (retryable).",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/api/v1/jobs/{request_id}/image": {
+        "get": {
+          "tags": [
+            "Award Image API v1"
+          ],
+          "summary": "Download the generated PNG",
+          "description": "200 returns the raw PNG bytes (Content-Type: image/png); there is no JSON success body. 409 `image_not_ready` while the job is not completed; 410 once acknowledged.",
+          "operationId": "downloadJobImage",
+          "security": [
+            {
+              "HTTPBearer": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "request_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "minLength": 36,
+                "maxLength": 36,
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                "description": "Client-generated job UUID (canonical hyphenated form).",
+                "examples": [
+                  "3f2b8c1e-9a4d-4e57-8b1a-6c0d2f7e9a10"
+                ],
+                "format": "uuid",
+                "title": "Request Id"
+              },
+              "description": "Client-generated job UUID (canonical hyphenated form)."
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Binary PNG image.",
+              "content": {
+                "image/png": {
+                  "schema": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "Missing or invalid Bearer API key.",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorResponse"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "Unknown request_id.",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorResponse"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "Image not available yet, or job failed (code image_not_ready).",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorResponse"
+                  }
+                }
+              }
+            },
+            "410": {
+              "description": "Image was acknowledged and removed from temporary storage (code image_already_acknowledged).",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorResponse"
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "Malformed request data (invalid UUID, checksum, field length, JSON, ...).",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorResponse"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "Unexpected internal error (retryable).",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorResponse"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "Service temporarily unable to serve the request, e.g. queue or storage unavailable (retryable).",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/api/v1/jobs/{request_id}/acknowledge": {
+        "post": {
+          "tags": [
+            "Award Image API v1"
+          ],
+          "summary": "Acknowledge receipt (idempotent)",
+          "description": "Linux confirms it stored the image by sending its SHA-256. Repeating the acknowledgement with the same checksum returns 200 again. 409 for an invalid state or checksum mismatch.",
+          "operationId": "acknowledgeJob",
+          "security": [
+            {
+              "HTTPBearer": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "request_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "minLength": 36,
+                "maxLength": 36,
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                "description": "Client-generated job UUID (canonical hyphenated form).",
+                "examples": [
+                  "3f2b8c1e-9a4d-4e57-8b1a-6c0d2f7e9a10"
+                ],
+                "format": "uuid",
+                "title": "Request Id"
+              },
+              "description": "Client-generated job UUID (canonical hyphenated form)."
+            }
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcknowledgeRequest"
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Successful Response",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/AcknowledgeResponse"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "Missing or invalid Bearer API key.",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorResponse"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "Unknown request_id.",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorResponse"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "Invalid job state (e.g. not completed) or checksum mismatch (codes invalid_job_state, checksum_mismatch).",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorResponse"
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "Malformed request data (invalid UUID, checksum, field length, JSON, ...).",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorResponse"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "Unexpected internal error (retryable).",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorResponse"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "Service temporarily unable to serve the request, e.g. queue or storage unavailable (retryable).",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "components": {
+      "schemas": {
+        "AcknowledgeRequest": {
+          "properties": {
+            "sha256": {
+              "type": "string",
+              "maxLength": 64,
+              "minLength": 64,
+              "pattern": "^[0-9a-fA-F]{64}$",
+              "title": "Sha256",
+              "description": "SHA-256 of the image bytes: exactly 64 hexadecimal characters (case-insensitive).",
+              "examples": [
+                "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "type": "object",
+          "required": [
+            "sha256"
+          ],
+          "title": "AcknowledgeRequest"
+        },
+        "AcknowledgeResponse": {
+          "properties": {
+            "request_id": {
+              "type": "string",
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "format": "uuid",
+              "title": "Request Id",
+              "description": "Client-generated UUID (canonical 8-4-4-4-12 hyphenated form). Letter case is accepted on input; the service stores and returns it in lower case.",
+              "examples": [
+                "3f2b8c1e-9a4d-4e57-8b1a-6c0d2f7e9a10"
+              ]
+            },
+            "status": {
+              "type": "string",
+              "const": "acknowledged",
+              "title": "Status"
+            }
+          },
+          "type": "object",
+          "required": [
+            "request_id",
+            "status"
+          ],
+          "title": "AcknowledgeResponse"
+        },
+        "CreateJobRequest": {
+          "properties": {
+            "request_id": {
+              "type": "string",
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "format": "uuid",
+              "title": "Request Id",
+              "description": "Client-generated UUID (canonical 8-4-4-4-12 hyphenated form). Letter case is accepted on input; the service stores and returns it in lower case.",
+              "examples": [
+                "3f2b8c1e-9a4d-4e57-8b1a-6c0d2f7e9a10"
+              ]
+            },
+            "award_id": {
+              "type": "string",
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Award Id"
+            },
+            "title": {
+              "type": "string",
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Title"
+            },
+            "description": {
+              "type": "string",
+              "maxLength": 1000,
+              "minLength": 1,
+              "title": "Description"
+            }
+          },
+          "additionalProperties": false,
+          "type": "object",
+          "required": [
+            "request_id",
+            "award_id",
+            "title",
+            "description"
+          ],
+          "title": "CreateJobRequest"
+        },
+        "CreateJobResponse": {
+          "properties": {
+            "request_id": {
+              "type": "string",
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "format": "uuid",
+              "title": "Request Id",
+              "description": "Client-generated UUID (canonical 8-4-4-4-12 hyphenated form). Letter case is accepted on input; the service stores and returns it in lower case.",
+              "examples": [
+                "3f2b8c1e-9a4d-4e57-8b1a-6c0d2f7e9a10"
+              ]
+            },
+            "status": {
+              "$ref": "#/components/schemas/JobStatus"
+            }
+          },
+          "type": "object",
+          "required": [
+            "request_id",
+            "status"
+          ],
+          "title": "CreateJobResponse"
+        },
+        "ErrorResponse": {
+          "properties": {
+            "code": {
+              "type": "string",
+              "title": "Code",
+              "description": "Stable machine-readable error code.",
+              "examples": [
+                "job_not_found"
+              ]
+            },
+            "message": {
+              "type": "string",
+              "title": "Message",
+              "description": "Human-readable explanation (never contains secrets)."
+            },
+            "retryable": {
+              "type": "boolean",
+              "title": "Retryable",
+              "description": "True if the same request may succeed if retried later."
+            }
+          },
+          "additionalProperties": false,
+          "type": "object",
+          "required": [
+            "code",
+            "message",
+            "retryable"
+          ],
+          "title": "ErrorResponse",
+          "description": "Uniform error body returned for every non-2xx response."
+        },
+        "HealthResponse": {
+          "properties": {
+            "status": {
+              "type": "string",
+              "const": "ok",
+              "title": "Status"
+            },
+            "api_version": {
+              "type": "string",
+              "const": "1",
+              "title": "Api Version"
+            },
+            "generator_ready": {
+              "type": "boolean",
+              "title": "Generator Ready",
+              "description": "True when the image generator (model + GPU) is usable. Does NOT gate job intake."
+            },
+            "accepting_jobs": {
+              "type": "boolean",
+              "title": "Accepting Jobs",
+              "description": "True when new jobs are accepted (durable storage available)."
+            },
+            "queued_jobs": {
+              "type": "integer",
+              "minimum": 0,
+              "title": "Queued Jobs"
+            },
+            "running_jobs": {
+              "type": "integer",
+              "minimum": 0,
+              "title": "Running Jobs"
+            }
+          },
+          "type": "object",
+          "required": [
+            "status",
+            "api_version",
+            "generator_ready",
+            "accepting_jobs",
+            "queued_jobs",
+            "running_jobs"
+          ],
+          "title": "HealthResponse"
+        },
+        "JobImageMetadata": {
+          "properties": {
+            "content_type": {
+              "type": "string",
+              "const": "image/png",
+              "title": "Content Type"
+            },
+            "width": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "Width"
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "Height"
+            },
+            "size_bytes": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "Size Bytes"
+            },
+            "sha256": {
+              "type": "string",
+              "maxLength": 64,
+              "minLength": 64,
+              "pattern": "^[0-9a-f]{64}$",
+              "title": "Sha256",
+              "description": "Lower-case SHA-256 of the exact PNG bytes served by the image endpoint.",
+              "examples": [
+                "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+              ]
+            }
+          },
+          "type": "object",
+          "required": [
+            "content_type",
+            "width",
+            "height",
+            "size_bytes",
+            "sha256"
+          ],
+          "title": "JobImageMetadata"
+        },
+        "JobStatus": {
+          "type": "string",
+          "enum": [
+            "queued",
+            "running",
+            "completed",
+            "failed",
+            "acknowledged"
+          ],
+          "title": "JobStatus"
+        },
+        "JobStatusResponse": {
+          "properties": {
+            "request_id": {
+              "type": "string",
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "format": "uuid",
+              "title": "Request Id",
+              "description": "Client-generated UUID (canonical 8-4-4-4-12 hyphenated form). Letter case is accepted on input; the service stores and returns it in lower case.",
+              "examples": [
+                "3f2b8c1e-9a4d-4e57-8b1a-6c0d2f7e9a10"
+              ]
+            },
+            "status": {
+              "$ref": "#/components/schemas/JobStatus"
+            },
+            "created_at": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$",
+              "format": "date-time",
+              "title": "Created At",
+              "description": "UTC ISO 8601 / RFC 3339 date-time with trailing 'Z'.",
+              "examples": [
+                "2026-11-27T18:04:05.123456Z"
+              ]
+            },
+            "updated_at": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$",
+              "format": "date-time",
+              "title": "Updated At",
+              "description": "UTC ISO 8601 / RFC 3339 date-time with trailing 'Z'.",
+              "examples": [
+                "2026-11-27T18:04:05.123456Z"
+              ]
+            },
+            "attempts": {
+              "type": "integer",
+              "minimum": 0,
+              "title": "Attempts"
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "image": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/JobImageMetadata"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "type": "object",
+          "required": [
+            "request_id",
+            "status",
+            "created_at",
+            "updated_at",
+            "attempts",
+            "error",
+            "image"
+          ],
+          "title": "JobStatusResponse"
+        }
+      },
+      "securitySchemes": {
+        "HTTPBearer": {
+          "type": "http",
+          "description": "Static API key.",
+          "scheme": "bearer",
+          "bearerFormat": "API key"
+        }
+      }
+    }
+  }

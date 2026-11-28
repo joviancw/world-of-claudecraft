@@ -252,6 +252,7 @@ describe('options_view: graphics dispatch matrix (cluster 3)', () => {
       // Camera card (column 2 under Lighting). The Action Cam shoulder picker
       // only joins while Action Cam is on (off in this source).
       'cameraSpeed',
+      'cameraStaysAfterOrbit',
       'actionCam',
       // Display card (full width).
       'renderScale',

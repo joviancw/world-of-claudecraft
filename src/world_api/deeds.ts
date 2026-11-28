@@ -1,4 +1,5 @@
 import type { AccountEarner } from '../sim/account_ledger';
+import type { UserSoundUploadFailure, UserSoundView } from '../sim/friend_award_user_sound_rules';
 import type { DeedsLeaderboardPage, PatchLeaderboardPage } from '../sim/leaderboard_page';
 import type { DeedStats, PlayerClass } from '../sim/types';
 
@@ -221,6 +222,23 @@ export interface CustomAwardTemplatesSource {
   catalog(): Promise<readonly CustomAwardCatalogEntry[] | null>;
 }
 
+export type UserSoundUploadResult =
+  | { ok: true; sound: UserSoundView }
+  | { ok: false; reason: UserSoundUploadFailure };
+
+// The player's own award clips (record or upload, 10 s max, labelled and transcribed by the
+// server): the website My sounds tab and the in-game Friend Awards tab share this one source.
+// Every failure resolves to a value (null / a failure code), never a throw.
+export interface UserSoundsSource {
+  list(): Promise<UserSoundView[] | null>;
+  upload(clip: Blob, name: string): Promise<UserSoundUploadResult>;
+  remove(id: number): Promise<boolean>;
+  // Rename one of my clips; resolves to the saved (cleaned) name, or null on failure.
+  rename(id: number, name: string): Promise<string | null>;
+  // API origin the clip urls resolve against ('' = same origin).
+  readonly base: string;
+}
+
 export interface IWorldDeeds {
   // The private-realm player-awarded achievements, or null where the host has
   // none: the offline Sim is always null; the online ClientWorld serves the
@@ -230,6 +248,9 @@ export interface IWorldDeeds {
   // Saved award templates the self character can issue, or null where the host
   // has none: the offline Sim is always null; online uses /api/custom-award-*.
   readonly customAwardTemplates: CustomAwardTemplatesSource | null;
+  // The player's own award clips (the My sounds tab), or null where the host has none:
+  // the offline Sim is always null; online uses /api/friend-awards/user-sounds.
+  readonly userSounds: UserSoundsSource | null;
   // Deed id -> the utcDay it was earned ('YYYY-MM-DD', '' when the host set
   // no calendar), for the SELF player. Readonly across the seam: consumers
   // never mutate deed state.

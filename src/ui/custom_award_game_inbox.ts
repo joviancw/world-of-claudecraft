@@ -2,7 +2,12 @@
 
 import { fetchCustomAwardInbox } from '../net/custom_award_inbox_client';
 import type { CustomAwardInboxRow } from '../world_api/deeds';
-import { readAccountInboxCursor, writeAccountInboxCursor } from './custom_award_inbox_cursor';
+import { drainFeedSince, recentEnoughOnFirstLook } from './custom_award_catchup_core';
+import {
+  hasAccountInboxCursor,
+  readAccountInboxCursor,
+  writeAccountInboxCursor,
+} from './custom_award_inbox_cursor';
 import { registerCustomAwardGameInboxPoke } from './custom_award_notify_poke';
 
 const POLL_MS = 45_000;
@@ -37,13 +42,23 @@ export function startCustomAwardGameInbox(deps: CustomAwardGameInboxDeps): () =>
     running = true;
     try {
       const since = readAccountInboxCursor(username, characterId);
-      const rows = await fetchCustomAwardInbox(token, deps.base(), since);
-      if (!rows || rows.length === 0) return;
-      const mine = filterInboxForCharacter(rows, characterId);
-      let maxId = since;
-      for (const row of rows) maxId = Math.max(maxId, row.id);
-      writeAccountInboxCursor(username, maxId, characterId);
-      if (mine.length > 0) deps.onRows(mine);
+      // Only this character's newest few are celebrated; everything up to the newest id
+      // is marked seen, so a long absence never replays a backlog.
+      const firstLook = !hasAccountInboxCursor(username, characterId);
+      const now = Date.now();
+      const drained = await drainFeedSince(
+        (cursor) => fetchCustomAwardInbox(token, deps.base(), cursor),
+        since,
+        {
+          accept: (row) =>
+            row.recipientCharacterId === characterId &&
+            (!firstLook || recentEnoughOnFirstLook(row.createdAt, now)),
+        },
+      );
+      if (!drained) return;
+      if (drained.maxId === since && !firstLook) return;
+      writeAccountInboxCursor(username, drained.maxId, characterId);
+      if (drained.show.length > 0) deps.onRows(drained.show);
     } finally {
       running = false;
     }

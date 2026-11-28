@@ -4792,6 +4792,7 @@ export class Sim {
   // Player-awarded achievements are a private-realm SERVER feature: none offline.
   readonly customAwards: import('../world_api').CustomAwardsSource | null = null;
   readonly customAwardTemplates: import('../world_api').CustomAwardTemplatesSource | null = null;
+  readonly userSounds = null; // the player's own award clips are online only too
   raidLockouts(): import('../world_api').RaidLockout[] {
     const now = this.lockoutNowMs();
     const out: import('../world_api').RaidLockout[] = [];

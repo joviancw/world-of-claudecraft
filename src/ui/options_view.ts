@@ -718,6 +718,8 @@ export function buildGraphicsSections(
   if (env.touch) camera.push(slider(s, 'touchLookSpeed', 'hud.options.touchLookSpeed'));
   // Action Cam: the opt-in over-the-shoulder framing. The shoulder slider only
   // shows while it is on, so the toggle re-renders the card.
+  // A left-drag orbit either stays put or settles back behind the character as you walk.
+  camera.push(boolToggle(s, 'cameraStaysAfterOrbit', 'hudChrome.options.cameraStaysAfterOrbit'));
   camera.push(boolToggle(s, 'actionCam', 'hudChrome.options.actionCam', { rerender: true }));
   if (s.bool('actionCam')) {
     camera.push(slider(s, 'actionCamShoulder', 'hudChrome.options.actionCamShoulder', 'shoulder'));

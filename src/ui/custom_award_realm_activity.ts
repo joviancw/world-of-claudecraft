@@ -2,7 +2,8 @@
 
 import { fetchCustomAwardActivity } from '../net/custom_award_activity_client';
 import type { CustomAwardInboxRow } from '../world_api/deeds';
-import { readInboxCursor, writeInboxCursor } from './custom_award_inbox_cursor';
+import { drainFeedSince } from './custom_award_catchup_core';
+import { hasInboxCursor, readInboxCursor, writeInboxCursor } from './custom_award_inbox_cursor';
 import { customAwardInboxForOwnedCharacter } from './custom_award_inbox_recipient';
 import { registerCustomAwardRealmActivityPoke } from './custom_award_notify_poke';
 import { celebrateCustomAwardOnShell } from './custom_award_shell_reveal';
@@ -45,20 +46,26 @@ export function startCustomAwardRealmActivity(deps: CustomAwardRealmActivityDeps
     try {
       const key = realmActivityCursorKey(user);
       const since = readInboxCursor(key);
-      const rows = await fetchCustomAwardActivity(token, deps.base(), since);
-      if (!rows || rows.length === 0) return;
-      let maxId = since;
       const inWorld = document.body.classList.contains('game-active');
       const hud = deps.hud();
-      const capped = rows.length > 8 ? rows.slice(-8) : rows;
       const ownedCharacterIds = inWorld ? [] : await deps.ownedCharacterIds();
-      const toShow = inWorld ? capped : filterRealmActivityForShell(capped, ownedCharacterIds);
-      for (const row of rows) maxId = Math.max(maxId, row.id);
-      for (const row of toShow) {
+      // Other players' awards from before this browser ever looked are history, not news:
+      // a fresh browser only learns where the feed is now. Otherwise show the newest few.
+      const firstLook = !hasInboxCursor(key);
+      const drained = await drainFeedSince(
+        (cursor) => fetchCustomAwardActivity(token, deps.base(), cursor),
+        since,
+        {
+          accept: (row) =>
+            !firstLook && (inWorld || !customAwardInboxForOwnedCharacter(row, ownedCharacterIds)),
+        },
+      );
+      if (!drained) return;
+      for (const row of drained.show) {
         if (inWorld && hud) hud.customAwards.realmActivity(row);
         else celebrateCustomAwardOnShell(row, { isRecipient: false });
       }
-      writeInboxCursor(key, maxId);
+      if (drained.maxId !== since || firstLook) writeInboxCursor(key, drained.maxId);
     } finally {
       running = false;
     }

@@ -399,7 +399,8 @@ export class DeedsWindow {
     if (this.friendAwardsHub) return this.friendAwardsHub;
     const root = document.createElement('div');
     root.className = 'deeds-fa-hub';
-    root.innerHTML = friendAwardsShellHtml();
+    // The My sounds tab rides along whenever the world carries the clip source (online).
+    root.innerHTML = friendAwardsShellHtml({ sounds: this.deps.world().userSounds != null });
     const hub = new FriendAwardsHub(
       root,
       gameFriendAwardsHost({

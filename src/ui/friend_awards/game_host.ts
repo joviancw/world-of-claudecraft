@@ -1,6 +1,6 @@
 // In-game host: the hub's sources come from IWorld (the online ClientWorld wraps
-// the same REST clients the website uses; the offline Sim has none, so the tab
-// is simply not offered there).
+// the same REST clients the website uses, including the My sounds clips; the offline Sim
+// has none, so the tab is simply not offered there).
 
 import type { IWorld } from '../../world_api';
 import type { CustomAwardIssueReveal } from '../../world_api/deeds';
@@ -32,5 +32,9 @@ export function gameFriendAwardsHost(deps: GameFriendAwardsHostDeps): FriendAwar
     session: async () => session(),
     catalog: async () => (await deps.world().customAwardTemplates?.catalog()) ?? null,
     onIssued: (info) => deps.onIssued(info.title, info.recipientName, info.reveal),
+    // The same My sounds source the website uses (online only), read at paint time.
+    get userSounds() {
+      return deps.world().userSounds ?? undefined;
+    },
   };
 }

@@ -1877,6 +1877,77 @@
   .fa-create-form .custom-award-field {
     margin-bottom: 4px;
   }
+  .fa-sounds {
+    display: grid;
+    gap: 8px;
+  }
+  .fa-sounds-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .fa-sound-name-input {
+    flex: 1 1 180px;
+    min-width: 0;
+  }
+  .fa-sound-upload-label {
+    cursor: pointer;
+  }
+  .fa-sound-feedback:empty {
+    display: none;
+  }
+  .fa-sound-feedback {
+    font-size: 13px;
+    color: var(--color-text-light);
+  }
+  .fa-sound-list {
+    display: grid;
+    gap: 6px;
+  }
+  .fa-sound-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-border-default);
+    background: color-mix(in srgb, var(--color-ink-deep) 40%, transparent);
+  }
+  .fa-sound-name {
+    font-weight: 600;
+  }
+  .fa-sound-rename {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  .fa-sound-rename-input {
+    flex: 1 1 160px;
+    min-width: 0;
+  }
+  .fa-sound-len {
+    font-size: 12px;
+    color: var(--color-text-muted, #b9ac82);
+  }
+  .fa-sound-status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 2px 0 0;
+    font-size: 12px;
+    color: var(--color-text-light);
+  }
+  .fa-sound-status .woc-spinner {
+    margin-right: 0;
+  }
+  .fa-sound-actions {
+    display: flex;
+    gap: 6px;
+  }
   .fa-portrait-block {
     display: grid;
     gap: 8px;

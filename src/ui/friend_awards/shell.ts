@@ -12,17 +12,24 @@ const TAB_LABEL_KEY: Record<FriendAwardsTab, Parameters<typeof t>[0]> = {
   earned: 'friendAwards.tabEarned',
   given: 'friendAwards.tabGiven',
   available: 'friendAwards.tabAvailable',
+  sounds: 'friendAwards.tabSounds',
 };
 
-export function friendAwardsShellHtml(): string {
-  const tabs = FRIEND_AWARDS_TABS.map(
-    (tab, i) =>
-      `<button type="button" class="fa-tab" role="tab" data-fa-tab="${tab}" ` +
-      `aria-selected="${i === 0}"${i === 0 ? '' : ' tabindex="-1"'}>${esc(t(TAB_LABEL_KEY[tab]))}</button>`,
-  ).join('');
-  const panels = FRIEND_AWARDS_TABS.map(
-    (tab, i) =>
-      `<div class="fa-tab-panel" role="tabpanel" data-fa-panel="${tab}"${i === 0 ? '' : ' hidden'}></div>`,
-  ).join('');
+/** `sounds` adds the My sounds tab (website hosts that carry a userSounds source). */
+export function friendAwardsShellHtml(opts: { sounds?: boolean } = {}): string {
+  const shown = FRIEND_AWARDS_TABS.filter((tab) => tab !== 'sounds' || opts.sounds === true);
+  const tabs = shown
+    .map(
+      (tab, i) =>
+        `<button type="button" class="fa-tab" role="tab" data-fa-tab="${tab}" ` +
+        `aria-selected="${i === 0}"${i === 0 ? '' : ' tabindex="-1"'}>${esc(t(TAB_LABEL_KEY[tab]))}</button>`,
+    )
+    .join('');
+  const panels = shown
+    .map(
+      (tab, i) =>
+        `<div class="fa-tab-panel" role="tabpanel" data-fa-panel="${tab}"${i === 0 ? '' : ' hidden'}></div>`,
+    )
+    .join('');
   return `<div class="fa-hub-tabs" role="tablist">${tabs}</div>${panels}`;
 }

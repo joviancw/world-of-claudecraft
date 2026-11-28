@@ -12,9 +12,9 @@ import {
   pendingCatalogSoundIds,
 } from './catalog_sound_state_core';
 import type { FriendAwardsHubHost } from './host';
+import { elementShowing, startPendingPoll } from './pending_poll';
 
 export const CATALOG_SOUND_POLL_MS = 3000;
-const MAX_POLLS = 120;
 
 /** Returns a disposer; a no-op when nothing is picking. */
 export function watchCatalogSounds(
@@ -25,9 +25,6 @@ export function watchCatalogSounds(
 ): () => void {
   let pending = pendingCatalogSoundIds(entries);
   if (pending.size === 0) return () => {};
-  let stopped = false;
-  let polls = 0;
-  let timer: ReturnType<typeof setTimeout> | null = null;
 
   const settle = (next: readonly CustomAwardCatalogEntry[]): void => {
     const ready = newlyReadyCatalogSoundIds(pending, next);
@@ -45,23 +42,21 @@ export function watchCatalogSounds(
     pending = pendingCatalogSoundIds(next.filter((e) => pending.has(e.id)));
   };
 
-  const tick = async (): Promise<void> => {
-    timer = null;
-    if (stopped || !root.isConnected) return;
-    polls++;
-    const next = await host.catalog();
-    if (stopped || !root.isConnected) return;
-    if (next) settle(next);
-    if (pending.size > 0 && polls < MAX_POLLS)
-      timer = setTimeout(() => void tick(), CATALOG_SOUND_POLL_MS);
-  };
-  timer = setTimeout(() => void tick(), CATALOG_SOUND_POLL_MS);
-
-  return () => {
-    stopped = true;
-    if (timer !== null) clearTimeout(timer);
-    timer = null;
-  };
+  // Retries failed reads, pauses while hidden, and re-reads when the page regains focus, so a
+  // card never stays on its spinner until the player leaves the tab and returns. The hub's
+  // disposer ends it; a hub detached in game just pauses.
+  const poll = startPendingPoll<readonly CustomAwardCatalogEntry[]>({
+    intervalMs: CATALOG_SOUND_POLL_MS,
+    read: () => host.catalog(),
+    apply: (next) => {
+      settle(next);
+      return pending.size > 0;
+    },
+    alive: () => true,
+    canRead: () => elementShowing(root),
+  });
+  poll.start();
+  return () => poll.stop();
 }
 
 function htmlToElement(doc: Document, html: string): HTMLElement {

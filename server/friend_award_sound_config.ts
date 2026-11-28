@@ -51,3 +51,21 @@ export function friendAwardSoundConfig(): FriendAwardSoundConfig | null {
     pickScriptPath: path.join(mystantsDir, 'pick_sound.py'),
   };
 }
+
+export interface FriendAwardClipLabelerConfig {
+  mystantsDir: string;
+  python: string;
+  scriptPath: string;
+}
+
+/** Local CLAP labeler for player clips (mystants_sounds/tag_clip.py in its venv); null when absent. */
+export function friendAwardClipLabelerConfig(): FriendAwardClipLabelerConfig | null {
+  if (explicitDisabled()) return null;
+  const mystantsDir = resolveMystantsDir();
+  if (!mystantsDir) return null;
+  const scriptPath = path.join(mystantsDir, 'tag_clip.py');
+  const explicitPython = String(process.env.FRIEND_AWARD_CLAP_PYTHON ?? '').trim();
+  const python = explicitPython || path.join(mystantsDir, '.clap-venv', 'bin', 'python');
+  if (!fs.existsSync(scriptPath) || !fs.existsSync(python)) return null;
+  return { mystantsDir, python, scriptPath };
+}

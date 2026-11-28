@@ -25,8 +25,8 @@ const EXPECT = {
   permissionsPolicy:
     'accelerometer=(), ambient-light-sensor=(), battery=(), bluetooth=(), camera=(), ' +
     'display-capture=(), geolocation=(), gyroscope=(), hid=(), idle-detection=(), ' +
-    'local-fonts=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), ' +
-    'usb=(), xr-spatial-tracking=()',
+    'local-fonts=(), magnetometer=(), midi=(), payment=(), serial=(), ' +
+    'usb=(), xr-spatial-tracking=(), microphone=(self)',
   crossOriginOpenerPolicy: 'same-origin',
   crossOriginResourcePolicy: 'same-origin',
   strictTransportSecurity: 'max-age=31536000; includeSubDomains',
@@ -95,7 +95,9 @@ describe('withSecurityHeaders (unit)', () => {
     expect(value.includes('gamepad')).toBe(false);
     // Sensitive capabilities the game never uses ARE denied.
     expect(value.includes('camera=()')).toBe(true);
-    expect(value.includes('microphone=()')).toBe(true);
+    // The microphone is allowed for our own origin only (the My sounds recorder).
+    expect(value.includes('microphone=(self)')).toBe(true);
+    expect(value.includes('microphone=()')).toBe(false);
     expect(value.includes('geolocation=()')).toBe(true);
   });
 

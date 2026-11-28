@@ -7,21 +7,41 @@ import {
   openFriendAwardDetailDialog,
 } from '../friend_award_detail_dialog';
 import { formatDateTime, t } from '../i18n';
-import type { FriendAwardsHubHost } from './host';
+import type { FriendAwardsHubHost, FriendAwardsSession } from './host';
+import { keepListFresh } from './live_list';
 
-function signInLine(panel: HTMLElement): void {
+function signInLine(panel: HTMLElement): null {
   panel.innerHTML = `<div class="fa-empty">${esc(t('friendAwards.loginToCreate'))}</div>`;
+  return null;
 }
 
-export async function paintEarned(panel: HTMLElement, host: FriendAwardsHubHost): Promise<void> {
+function retryLine(panel: HTMLElement): void {
+  panel.innerHTML = `<div class="fa-error">${esc(t('game.leaderboard.retry'))}</div>`;
+}
+
+type InboxRows = NonNullable<Awaited<ReturnType<FriendAwardsSession['awards']['inbox']>>>;
+type GivenRows = NonNullable<Awaited<ReturnType<FriendAwardsSession['awards']['listGiven']>>>;
+
+/** Paints the Earned tab, then keeps it current. The returned disposer stops the refresh. */
+export async function paintEarned(
+  panel: HTMLElement,
+  host: FriendAwardsHubHost,
+): Promise<(() => void) | null> {
   const session = host.signedIn() ? await host.session() : null;
   if (!session) return signInLine(panel);
   panel.innerHTML = `<div class="fa-loading">${esc(t('friendAwards.mineLoading'))}</div>`;
   const rows = await session.awards.inbox();
-  if (!rows) {
-    panel.innerHTML = `<div class="fa-error">${esc(t('game.leaderboard.retry'))}</div>`;
-    return;
-  }
+  if (rows) renderEarned(panel, host, rows);
+  else retryLine(panel);
+  return keepListFresh<InboxRows>({
+    panel,
+    read: () => session.awards.inbox(),
+    render: (next) => renderEarned(panel, host, next),
+    initial: rows,
+  });
+}
+
+function renderEarned(panel: HTMLElement, host: FriendAwardsHubHost, rows: InboxRows): void {
   if (rows.length === 0) {
     panel.innerHTML = `<div class="fa-empty">${esc(t('friendAwards.mineEmpty'))}</div>`;
     return;
@@ -70,12 +90,27 @@ export async function paintEarned(panel: HTMLElement, host: FriendAwardsHubHost)
   });
 }
 
-export async function paintGiven(panel: HTMLElement, host: FriendAwardsHubHost): Promise<void> {
+/** Paints the Given out tab, then keeps it current. The returned disposer stops the refresh. */
+export async function paintGiven(
+  panel: HTMLElement,
+  host: FriendAwardsHubHost,
+): Promise<(() => void) | null> {
   const session = host.signedIn() ? await host.session() : null;
   if (!session) return signInLine(panel);
   panel.innerHTML = `<div class="fa-loading">${esc(t('friendAwards.mineLoading'))}</div>`;
   const given = await session.awards.listGiven();
-  const rows = given ? [...given].sort((a, b) => b.createdAt - a.createdAt) : [];
+  if (given) renderGiven(panel, given);
+  else retryLine(panel);
+  return keepListFresh<GivenRows>({
+    panel,
+    read: () => session.awards.listGiven(),
+    render: (next) => renderGiven(panel, next),
+    initial: given,
+  });
+}
+
+function renderGiven(panel: HTMLElement, given: GivenRows): void {
+  const rows = [...given].sort((a, b) => b.createdAt - a.createdAt);
   if (rows.length === 0) {
     panel.innerHTML = `<div class="fa-empty">${esc(t('hudChrome.customAward.givenEmpty'))}</div>`;
     return;

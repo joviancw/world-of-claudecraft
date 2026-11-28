@@ -232,6 +232,7 @@ import { decodeEntityFlairWire } from './entity_flair_wire';
 import { reanchorDecision } from './entity_reanchor';
 import { applyEntityStatusWire } from './entity_status_wire';
 import { decodeEquippedInstancesWire } from './equipped_instances_wire';
+import { userSoundsClient } from './friend_award_user_sounds_client';
 import { applyGroundTelegraphSnapshot } from './ground_telegraph_wire';
 import { GuildBankLogMirror } from './guild_bank_log_mirror';
 import { decodeGuildBoardPage, emptyGuildBoardPage, guildBoardPath } from './guild_board_wire';
@@ -1661,6 +1662,7 @@ export class ClientWorld extends ReconWireState implements IWorld {
     token: this.token,
     characterId: this.characterId,
   }));
+  readonly userSounds = userSoundsClient(() => ({ base: this.base, token: this.token }));
 
   // assigned by openSocket() from the ctor, and reassigned on every reconnect
   private ws!: WebSocket;

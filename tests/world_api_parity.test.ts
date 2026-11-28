@@ -614,6 +614,8 @@ export const IWORLD_MEMBERS = [
   // private-realm player-awarded achievements (null offline)
   { name: 'customAwards', kind: 'data' },
   { name: 'customAwardTemplates', kind: 'data' },
+  // the player's own award clips (My sounds; null offline)
+  { name: 'userSounds', kind: 'data' },
   // --- The Reliquary (IWorldReliquary): sparse firstFind / marks / recent +
   // pure completion helpers (item ownership still rides deedStats) ---
   { name: 'reliquaryFirstFind', kind: 'data' },
@@ -1036,9 +1038,10 @@ describe('IWORLD_MEMBERS is the pinned IWorld contract (anti-loosening)', () => 
     // The portrait menu's unappliedDungeonDifficulty (method, PR 4625) adds one
     // more: 471/140/331. The private realm's customAwards (data) makes 472/141/331;
     // customAwardTemplates makes 473/142/331. The Friend Awards patch
-    // scoreboard's patchLeaderboard (method) makes 474/142/332.
-    expect(IWORLD_MEMBERS.length).toBe(474);
-    expect(DATA_MEMBERS.length).toBe(142);
+    // scoreboard's patchLeaderboard (method) makes 474/142/332. The My sounds
+    // source (userSounds, data) makes 475/143/332.
+    expect(IWORLD_MEMBERS.length).toBe(475);
+    expect(DATA_MEMBERS.length).toBe(143);
     expect(METHOD_MEMBERS.length).toBe(332);
   });
   it('has no duplicate member names', () => {
@@ -1502,6 +1505,7 @@ describe('IWORLD_MEMBERS is the pinned IWorld contract (anti-loosening)', () => 
       'upgradeRiftItem',
       'useItem',
       'useVehicleAction',
+      'userSounds',
       'vaultBuyUpgrade',
       'vaultDeposit',
       'vaultDepositAll',
@@ -1656,6 +1660,7 @@ describe('IWORLD_MEMBERS is the pinned IWorld contract (anti-loosening)', () => 
       'treasureMap',
       'trickOrTreatedToday',
       'unlockedMilestones',
+      'userSounds',
       'vaultInfo',
       'vehicleSession',
       'vendorBuyback',
@@ -2688,6 +2693,7 @@ const FACET_DEEDS = [
   'patchLeaderboard',
   'customAwards',
   'customAwardTemplates',
+  'userSounds',
 ] as const satisfies readonly (keyof IWorldDeeds)[];
 type _ExhaustDeeds = AssertNever<Exclude<keyof IWorldDeeds, (typeof FACET_DEEDS)[number]>>;
 
@@ -2903,9 +2909,10 @@ describe('W1: aggregate IWorld member set equals the disjoint union of the facet
     // the dungeon objectives tracker's dungeonRun (one data member); the tavern
     // adds resting (data) and sitOnSeat (the seating facet's method).
     // Plus Lantern Hall's guildContracts and buyGuildCosmetic, the riding
-    // ranks method (PR 4390) and unappliedDungeonDifficulty (PR 4625).
-    expect(union.length, 'union size before dedup (catches a duplicated member)').toBe(474);
-    expect(new Set(union).size, 'union size after dedup (catches a duplicated member)').toBe(474);
+    // ranks method (PR 4390) and unappliedDungeonDifficulty (PR 4625), and the
+    // My sounds source (userSounds, data).
+    expect(union.length, 'union size before dedup (catches a duplicated member)').toBe(475);
+    expect(new Set(union).size, 'union size after dedup (catches a duplicated member)').toBe(475);
     const sortedUnion = [...union].sort();
     const pinned = IWORLD_MEMBERS.map((m) => m.name).sort();
     expect(sortedUnion).toEqual(pinned);

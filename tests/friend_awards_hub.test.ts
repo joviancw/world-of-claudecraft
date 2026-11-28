@@ -21,6 +21,7 @@ import type {
   CustomAwardsSource,
   CustomAwardTemplatesSource,
   CustomAwardTemplateView,
+  UserSoundsSource,
 } from '../src/world_api/deeds';
 
 const flush = async (): Promise<void> => {
@@ -102,14 +103,91 @@ function mount(hostOver: Partial<FriendAwardsHubHost> = {}) {
 }
 
 describe('friend awards hub shell', () => {
-  it('generates every tab and panel with the shared hooks', () => {
+  it('generates every in-game tab and panel with the shared hooks', () => {
     const root = document.createElement('div');
     root.innerHTML = friendAwardsShellHtml();
+    const shown = FRIEND_AWARDS_TABS.filter((tab) => tab !== 'sounds');
+    for (const tab of shown) {
+      expect(root.querySelector(`[data-fa-tab="${tab}"]`)).not.toBeNull();
+      expect(root.querySelector(`[data-fa-panel="${tab}"]`)).not.toBeNull();
+    }
+    expect(root.querySelector('[data-fa-tab="sounds"]')).toBeNull();
+    expect(root.querySelectorAll('[hidden]').length).toBe(shown.length - 1);
+  });
+
+  it('adds the My sounds tab only for hosts that carry the clip source', () => {
+    const root = document.createElement('div');
+    root.innerHTML = friendAwardsShellHtml({ sounds: true });
     for (const tab of FRIEND_AWARDS_TABS) {
       expect(root.querySelector(`[data-fa-tab="${tab}"]`)).not.toBeNull();
       expect(root.querySelector(`[data-fa-panel="${tab}"]`)).not.toBeNull();
     }
-    expect(root.querySelectorAll('[hidden]').length).toBe(FRIEND_AWARDS_TABS.length - 1);
+  });
+});
+
+describe('friend awards live lists', () => {
+  const row = (id: number, title: string) =>
+    ({
+      id,
+      title,
+      description: 'x',
+      recipientName: 'Mira',
+      giverName: 'Giver',
+      createdAt: id,
+    }) as CustomAwardInboxRow;
+
+  function mountInbox(batches: Array<CustomAwardInboxRow[] | null>) {
+    const { templates } = stubSources();
+    let reads = 0;
+    const awards = {
+      list: async () => [],
+      listGiven: async () => [],
+      inbox: async () => {
+        const next = batches[Math.min(reads++, batches.length - 1)];
+        return next === undefined ? [] : next;
+      },
+    } as unknown as CustomAwardsSource;
+    const ctx = mount({ session: async () => ({ templates, awards, giverName: 'Giver' }) });
+    return { ...ctx, reads: () => reads };
+  }
+
+  it('shows an award another player gave while the Earned tab stays open', async () => {
+    vi.useFakeTimers();
+    const { hub, panel, reads } = mountInbox([[row(1, 'Hero')], [row(1, 'Hero'), row(2, 'Sage')]]);
+    hub.show('earned');
+    await vi.advanceTimersByTimeAsync(10);
+    expect(panel('earned').querySelectorAll('[data-earned-id]').length).toBe(1);
+    await vi.advanceTimersByTimeAsync(16_000);
+    expect(reads()).toBe(2);
+    expect(panel('earned').querySelectorAll('[data-earned-id]').length).toBe(2);
+    hub.dispose();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(reads()).toBe(2);
+    vi.useRealTimers();
+  });
+
+  it('recovers from a failed first read without a tab switch', async () => {
+    vi.useFakeTimers();
+    const { hub, panel } = mountInbox([null, [row(1, 'Hero')]]);
+    hub.show('earned');
+    await vi.advanceTimersByTimeAsync(10);
+    expect(panel('earned').querySelector('.fa-error')).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(16_000);
+    expect(panel('earned').querySelectorAll('[data-earned-id]').length).toBe(1);
+    hub.dispose();
+    vi.useRealTimers();
+  });
+
+  it('does not read while the Earned tab is hidden', async () => {
+    vi.useFakeTimers();
+    const { hub, panel, reads } = mountInbox([[row(1, 'Hero')]]);
+    hub.show('earned');
+    await vi.advanceTimersByTimeAsync(10);
+    panel('earned').hidden = true;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(reads()).toBe(1);
+    hub.dispose();
+    vi.useRealTimers();
   });
 });
 
@@ -244,6 +322,21 @@ describe('in-game host', () => {
     expect((await host.catalog())?.length).toBe(2);
     host.onIssued({ recipientName: 'Mira', title: 'Brave', description: '', giverName: 'Hero' });
     expect(onIssued).toHaveBeenCalledWith('Brave', 'Mira', undefined);
+  });
+
+  it('carries the My sounds source the world exposes, read at paint time', () => {
+    const sounds = {
+      base: '',
+      list: async () => [],
+      upload: async () => ({ ok: false, reason: 'failed' }),
+      remove: async () => true,
+      rename: async () => null,
+    } as UserSoundsSource;
+    let w = world({});
+    const host = gameFriendAwardsHost({ world: () => w, onIssued: vi.fn() });
+    expect(host.userSounds).toBeUndefined();
+    w = world({ userSounds: sounds });
+    expect(host.userSounds).toBe(sounds);
   });
 
   it('reports signed out when the world has no award sources', async () => {

@@ -3355,6 +3355,7 @@ export const hudChromeStrings = {
     // the shoulder slider (full left .. center .. full right) that only shows
     // while it is on. The slider readout: {pct} is a formatted percent.
     actionCam: 'Action Cam',
+    cameraStaysAfterOrbit: 'Left-Drag Camera Stays Put',
     actionCamShoulder: 'Action Cam Shoulder',
     actionCamShoulderLeft: 'Left {pct}',
     actionCamShoulderRight: 'Right {pct}',
