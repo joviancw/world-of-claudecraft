@@ -29,6 +29,7 @@ import { openFriendAwardDetailDialog } from '../friend_award_detail_dialog';
 import { formatFriendAwardRecipientList } from '../friend_award_recipient_list';
 import { t } from '../i18n';
 import { swapFriendAwardArt } from './art_swap';
+import { authoredCardDetailBlockedTarget } from './authored_card_interaction';
 import { templateAuthoredListCardHtml, templateDetail } from './catalog_cards';
 import { catalogSoundBadgeHtml, templateSoundBadgeHtml } from './catalog_sound_state_core';
 import type { FriendAwardsHubHost, FriendAwardsSession } from './host';
@@ -116,6 +117,7 @@ class AuthoredPanel {
     this.doc = panel.ownerDocument;
     this.listHost = this.doc.createElement('div');
     this.listHost.className = 'fa-authored-list';
+    this.bindListActions();
     this.status = this.doc.createElement('div');
     this.status.className = 'fa-create-status';
     this.status.setAttribute('role', 'status');
@@ -140,6 +142,22 @@ class AuthoredPanel {
 
   private setStatus(key: StatusKey, params?: Parameters<typeof t>[1]): void {
     this.status.textContent = params !== undefined ? t(key, params) : t(key);
+  }
+
+  /** One listener for Edit toggles; survives an Issue re-wrap on the same card. */
+  private bindListActions(): void {
+    this.listHost.addEventListener('click', (ev) => {
+      const t = ev.target;
+      if (!(t instanceof Element)) return;
+      const editBtn = t.closest<HTMLButtonElement>('[data-fa-action="edit"]');
+      if (!editBtn || !this.listHost.contains(editBtn)) return;
+      ev.stopPropagation();
+      const panel = editBtn
+        .closest('[data-template-id]')
+        ?.querySelector<HTMLElement>('.fa-authored-edit');
+      if (!panel) return;
+      panel.hidden = !panel.hidden;
+    });
   }
 
   // ----- create form ------------------------------------------------------
@@ -186,7 +204,7 @@ class AuthoredPanel {
           if (outcome !== 'ok') return;
           title.value = '';
           desc.value = '';
-          void this.paintList();
+          void this.mergeTemplateList();
         });
     });
     const deleteHint = hint(doc);
@@ -206,14 +224,82 @@ class AuthoredPanel {
 
   // ----- saved list -------------------------------------------------------
 
-  private async paintList(rowsIn?: readonly CustomAwardTemplateView[]): Promise<void> {
+  private captureOpenEditIds(): Set<number> {
+    const open = new Set<number>();
+    for (const panel of this.listHost.querySelectorAll<HTMLElement>(
+      '.fa-authored-edit:not([hidden])',
+    )) {
+      const card = panel.closest('[data-template-id]');
+      const id = Number(card?.getAttribute('data-template-id'));
+      if (Number.isFinite(id)) open.add(id);
+    }
+    return open;
+  }
+
+  private restoreOpenEditPanels(ids: ReadonlySet<number>): void {
+    for (const id of ids) {
+      const card = this.listHost.querySelector(`[data-template-id="${id}"]`);
+      const panel = card?.querySelector<HTMLElement>('.fa-authored-edit');
+      if (panel) panel.hidden = false;
+    }
+  }
+
+  /** Add new cards in place so an existing Edit panel on another award is not torn down. */
+  private async mergeTemplateList(rowsIn?: readonly CustomAwardTemplateView[]): Promise<void> {
     const rows = rowsIn ?? (await this.templates.list());
     if (this.disposed) return;
     if (!rows || rows.length === 0) {
+      this.latestRows.clear();
       this.syncPoll([]);
       this.listHost.innerHTML = `<div class="fa-empty">${esc(t('hudChrome.customAward.templatesEmpty'))}</div>`;
       return;
     }
+    let catalog = this.listHost.querySelector('.fa-catalog');
+    if (!catalog) {
+      catalog = this.doc.createElement('div');
+      catalog.className = 'fa-catalog';
+      this.listHost.replaceChildren(catalog);
+    }
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    for (const el of [...catalog.querySelectorAll('[data-template-id]')]) {
+      const id = Number(el.getAttribute('data-template-id'));
+      if (!byId.has(id)) el.remove();
+    }
+    const existingIds = new Set(
+      [...catalog.querySelectorAll('[data-template-id]')].map((el) =>
+        Number(el.getAttribute('data-template-id')),
+      ),
+    );
+    for (const row of rows) {
+      this.latestRows.set(row.id, row);
+      if (existingIds.has(row.id)) {
+        patchTemplateSoundPickIndicators(this.listHost, [row]);
+        this.patchSoundBadges([row]);
+        this.patchArt([row]);
+        continue;
+      }
+      const tpl = this.doc.createElement('template');
+      tpl.innerHTML = templateAuthoredListCardHtml(row, {
+        confirmingDelete: this.confirmingDeleteId === row.id,
+      });
+      const card = tpl.content.firstElementChild;
+      if (!card) continue;
+      catalog.prepend(card);
+      this.wireCard(card, row);
+    }
+    this.syncPoll(rows);
+  }
+
+  private async paintList(rowsIn?: readonly CustomAwardTemplateView[]): Promise<void> {
+    const rows = rowsIn ?? (await this.templates.list());
+    if (this.disposed) return;
+    if (!rows || rows.length === 0) {
+      this.latestRows.clear();
+      this.syncPoll([]);
+      this.listHost.innerHTML = `<div class="fa-empty">${esc(t('hudChrome.customAward.templatesEmpty'))}</div>`;
+      return;
+    }
+    const openEdits = this.captureOpenEditIds();
     this.listHost.innerHTML = `<div class="fa-catalog">${rows
       .map((row) =>
         templateAuthoredListCardHtml(row, {
@@ -227,6 +313,7 @@ class AuthoredPanel {
       const card = this.listHost.querySelector(`[data-template-id="${row.id}"]`);
       if (card) this.wireCard(card, row);
     }
+    this.restoreOpenEditPanels(openEdits);
     this.syncPoll(rows);
   }
 
@@ -243,13 +330,12 @@ class AuthoredPanel {
         },
       );
     card.addEventListener('click', (ev) => {
-      const target = ev.target;
-      if (target instanceof Element && target.closest('button, input, textarea, select, label'))
-        return;
+      if (authoredCardDetailBlockedTarget(ev.target)) return;
       open();
     });
     card.addEventListener('keydown', (ev) => {
       if (!(ev instanceof KeyboardEvent)) return;
+      if (authoredCardDetailBlockedTarget(ev.target)) return;
       if (ev.key !== 'Enter' && ev.key !== ' ') return;
       ev.preventDefault();
       open();
@@ -265,10 +351,11 @@ class AuthoredPanel {
     const issueBtn = actions.querySelector<HTMLButtonElement>('[data-fa-action="issue"]');
     const deleteBtn = actions.querySelector<HTMLButtonElement>('[data-fa-action="delete"]');
     const editBtn = actions.querySelector<HTMLButtonElement>('[data-fa-action="edit"]');
-    const issue = this.issueControls(row, issueBtn ?? undefined);
+    // Wire Edit / Delete before Issue so a sound-wrap throw cannot skip editor listeners.
     if (deleteBtn) this.wireDeleteButton(deleteBtn, row);
     else actions.append(this.deleteControls(row).button);
     const edit = this.editControls(row, editBtn ?? undefined);
+    const issue = this.issueControls(row, issueBtn ?? undefined);
     if (!issueBtn) {
       actions.prepend(issue.button);
     }
@@ -453,9 +540,7 @@ class AuthoredPanel {
       visibility = next;
     });
     const saveBtn = button(doc, 'btn btn-secondary', 'hudChrome.customAward.templatesSaveEdit');
-    editBtn.addEventListener('click', () => {
-      panel.hidden = !panel.hidden;
-    });
+    // Edit open/close: listHost delegation (bindListActions) so Issue re-wrap cannot skip wiring.
     saveBtn.addEventListener('click', () => {
       const patch: CustomAwardTemplatePatchOptions = {
         isPublic: catalogVisibilityIsListed(visibility),
@@ -523,7 +608,6 @@ class AuthoredPanel {
     this.soundPoll.nudge();
   }
 
-  /** Swap the sound-picker badge on each authored card (catalog parity). */
   /** If the sound gate unwrap dropped Issue from the card, graft a wired control back in. */
   private repairIssueAction(card: Element, row: CustomAwardTemplateView): void {
     if (isFriendAwardSoundPickPending(row.alertSoundStatus)) return;

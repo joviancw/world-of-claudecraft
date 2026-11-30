@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   patchTemplateSoundPickIndicators,
   pruneEmptyFriendAwardIssueWaits,
+  setFriendAwardIssueControlPending,
   templateSoundPickUiBehind,
 } from '../src/ui/custom_award_sound_pick_status';
 import { templateAuthoredListCardHtml } from '../src/ui/friend_awards/catalog_cards';
@@ -59,6 +60,20 @@ describe('authored sound pick polling', () => {
     expect(actions.querySelector<HTMLButtonElement>('[data-fa-action="issue"]')?.disabled).toBe(
       false,
     );
+  });
+
+  it('wraps pending Issue in place on the actions row', () => {
+    const root = document.createElement('div');
+    root.innerHTML = templateAuthoredListCardHtml(row('pending'));
+    document.body.append(root);
+    const actions = root.querySelector('.fa-authored-actions');
+    const issue = actions?.querySelector<HTMLButtonElement>('[data-fa-action="issue"]');
+    expect(issue).not.toBeNull();
+    if (!issue || !actions) return;
+    setFriendAwardIssueControlPending(document, issue, true);
+    expect(actions.contains(issue)).toBe(true);
+    expect(actions.querySelector('.custom-award-issue-sound-wait')).not.toBeNull();
+    expect(actions.querySelector('[data-fa-action="edit"]')).not.toBeNull();
   });
 
   it('prunes spinner-only wraps and leaves a sibling Issue button', () => {

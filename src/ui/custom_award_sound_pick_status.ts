@@ -47,7 +47,14 @@ export function wrapCustomAwardIssueControl(
 function wrapFriendAwardIssueControlWithSpinner(doc: Document, control: HTMLElement): HTMLElement {
   const wrap = doc.createElement('span');
   wrap.className = 'custom-award-issue-sound-wait';
-  wrap.append(createFriendAwardSoundWaitSpinner(doc), control);
+  wrap.append(createFriendAwardSoundWaitSpinner(doc));
+  const parent = control.parentElement;
+  if (parent) {
+    parent.insertBefore(wrap, control);
+    wrap.append(control);
+  } else {
+    wrap.append(control);
+  }
   return wrap;
 }
 
@@ -89,10 +96,8 @@ export function setFriendAwardIssueControlPending(
       }
       return;
     }
-    const parent = control.parentElement;
-    if (!parent) return;
-    const wrap = wrapFriendAwardIssueControlWithSpinner(doc, control);
-    parent.replaceChild(wrap, control);
+    if (!control.parentElement) return;
+    wrapFriendAwardIssueControlWithSpinner(doc, control);
     return;
   }
   control.removeAttribute('aria-busy');
