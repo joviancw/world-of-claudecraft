@@ -5554,6 +5554,12 @@
     color: var(--color-text-muted);
     font-size: 11px;
   }
+  .lb-account-alias {
+    color: var(--color-text-muted);
+    font-size: 11px;
+    margin-left: 0.35em;
+    font-weight: 500;
+  }
   /* Guild colour tiers (src/sim/guild_tier.ts, by the guild's collective
      lifetime XP): shared by the guild board's name cell and the social
      window's guild surfaces, and matching GUILD_TIER_FILLS on the overhead

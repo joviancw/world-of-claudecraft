@@ -6,6 +6,7 @@ import type { FriendAwardImageFields } from './friend_award_image_wire';
 export interface FriendAwardsHallSourceRow {
   accountId: number;
   recipientName: string;
+  accountAlias: string;
   id: number;
   title: string;
   description: string;
@@ -46,7 +47,12 @@ export function buildFriendAwardsHallEntries(
     if (!title || !recipientName) continue;
     let entry = byAccount.get(accountId);
     if (!entry) {
-      entry = { accountId, displayName: '', awardCount: 0, awards: [] };
+      entry = {
+        accountId,
+        displayName: row.accountAlias.trim() || recipientName,
+        awardCount: 0,
+        awards: [],
+      };
       byAccount.set(accountId, entry);
     }
     entry.awards.push({
@@ -60,12 +66,6 @@ export function buildFriendAwardsHallEntries(
       createdAt: row.createdAt,
     });
     entry.awardCount += 1;
-  }
-  for (const entry of byAccount.values()) {
-    const names = [...new Set(entry.awards.map((a) => a.recipientName))].sort((a, b) =>
-      a.localeCompare(b),
-    );
-    entry.displayName = names.join(', ');
   }
   return [...byAccount.values()].sort((a, b) => {
     if (b.awardCount !== a.awardCount) return b.awardCount - a.awardCount;

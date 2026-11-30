@@ -13,6 +13,7 @@ import type { DeedsLeaderboardRow } from './deeds_leaderboard_view';
 import type { DevLeaderboardRow } from './dev_leaderboard_view';
 import { devTierBadgeDataUrl, devTierByIndex, devTierDisplayName } from './dev_tier';
 import { classDisplayName } from './entity_i18n';
+import { accountAliasBesideNameHtml } from './account_alias_badge';
 import { esc } from './esc';
 import type { GuildLeaderboardRow } from './guild_leaderboard_view';
 import { guildTagHtml } from './guild_tag';
@@ -71,7 +72,7 @@ export function playersPodiumSlot(
     return {
       me: row.me,
       // "(You)" stays beside the name; the guild tag follows it, on its own line on the card.
-      nameHtml: `<span${title}>${star}${esc(row.name)}${youHtml(row.me)}${guildTagHtml(row.guild, 'lb-guild')}</span>`,
+      nameHtml: `<span${title}>${star}${accountAliasBesideNameHtml(row.name, row.accountAlias, row.rank)}${youHtml(row.me)}${guildTagHtml(row.guild, 'lb-guild')}</span>`,
       metricHtml: esc(formatXp(row.lifetimeXp)),
       detailHtml:
         statHtml(t('game.leaderboard.level'), whole(row.level)) +

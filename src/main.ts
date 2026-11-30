@@ -249,6 +249,7 @@ import {
   spawnCinematicPose,
 } from './game/spawn_cinematic';
 import { markSpawnIntroSeen, readSpawnIntroSeen } from './game/spawn_intro_seen';
+import { resumePlayPanelSelector } from './game/start_panel_resume';
 import { createStartPanelNavigation } from './game/start_panel_navigation';
 import { safeStartupGraphicsPreset } from './game/startup_graphics_safety';
 import {
@@ -5851,6 +5852,8 @@ const loggedOutModel = () =>
   accountPortalModel({
     loggedIn: false,
     username: '',
+    alias: '',
+    displayAlias: '',
     email: '',
     createdAt: '',
     characterCount: 0,
@@ -5880,6 +5883,8 @@ async function loadAccountPortal(setChrome: boolean): Promise<void> {
       accountPortalModel({
         loggedIn: true,
         username: acct.username,
+        alias: acct.alias ?? '',
+        displayAlias: acct.displayAlias,
         email: acct.email,
         createdAt: acct.createdAt,
         characterCount: acct.characterCount,
@@ -5899,6 +5904,8 @@ async function loadAccountPortal(setChrome: boolean): Promise<void> {
       accountPortalModel({
         loggedIn: true,
         username: api.username ?? '',
+        alias: '',
+        displayAlias: api.username ?? '',
         email: '',
         createdAt: '',
         characterCount: 0,
@@ -6064,6 +6071,18 @@ function setupAccountPortal(): void {
       window.setTimeout(() => location.reload(), 1200);
     } catch (e2) {
       setAccountFieldMsg('#account-deactivate-msg', userFacingApiError(e2), false);
+    }
+  });
+
+  document.getElementById('account-alias-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const alias = ($('#account-alias') as HTMLInputElement).value;
+    try {
+      await api.setAccountAlias(alias);
+      setAccountFieldMsg('#account-alias-msg', t('hudChrome.account.aliasSaved'), true);
+      await renderAccountPortal();
+    } catch (e2) {
+      setAccountFieldMsg('#account-alias-msg', userFacingApiError(e2), false);
     }
   });
 
@@ -8966,6 +8985,16 @@ function wireStartScreens(): Promise<void> {
   const enterOnlinePlayFlow = () => {
     switchMainView('#hero-view');
     if (api.token) {
+      const resume = resumePlayPanelSelector({
+        startPanel: document.body.dataset.startPanel,
+        panelHidden: (id) => document.getElementById(id)?.hasAttribute('hidden') ?? true,
+        hasToken: Boolean(api.token),
+        hasRealm: Boolean(api.realm),
+      });
+      if (resume) {
+        show(resume);
+        return;
+      }
       goToLoggedInPlay();
       return;
     }

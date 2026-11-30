@@ -47,6 +47,7 @@ import {
   handleAccountPasswordForgot,
   handleAccountPasswordReset,
   handleAccountSetEmail,
+  handleAccountSetAlias,
   handleAccountSetInitialEmail,
   handleAccountSetInitialPassword,
   handleAccountWhoami,
@@ -697,6 +698,7 @@ async function refreshLeaderboard(scope: 'realm' | 'global'): Promise<Leaderboar
   const entries: LeaderboardEntry[] = rows.map((r, i) => ({
     rank: i + 1,
     name: r.name,
+    accountAlias: r.accountAlias,
     cls: r.class,
     level: r.level,
     virtualLevel: virtualLevel(r.lifetimeXp),
@@ -2627,6 +2629,11 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse): P
       const accountId = await bearerActiveAccount(req, res);
       if (accountId === null) return;
       return handleAccountExport(req, res, accountId);
+    }
+    if (req.method === 'POST' && url === '/api/account/alias') {
+      const accountId = await bearerActiveAccount(req, res);
+      if (accountId === null) return;
+      return handleAccountSetAlias(req, res, accountId);
     }
     if (req.method === 'POST' && url === '/api/account/marketing') {
       const accountId = await bearerActiveAccount(req, res);

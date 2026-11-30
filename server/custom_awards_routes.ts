@@ -27,6 +27,7 @@ import {
   grantCustomAwardFromTemplate,
   normalizeTemplateMaxGrants,
 } from './custom_award_grant';
+import { parseIssueRecipientLabels } from './custom_award_issue_input';
 import {
   listCustomAwardRecipientNames,
   listCustomAwardRecipientNamesForAccount,
@@ -462,8 +463,10 @@ async function deleteTemplateHandler(ctx: Ctx): Promise<void> {
   const body = (ctx.body ?? {}) as Record<string, unknown>;
   const templateId = positiveInt(body.template);
   if (templateId === null) return json(ctx.res, 400, INVALID_INPUT);
-  if (!(await rt.templates.delete(ctxAccountId(ctx), templateId)))
-    return json(ctx.res, 404, NOT_FOUND);
+  const deleted = await rt.templates.delete(ctxAccountId(ctx), templateId);
+  if (deleted === 'locked')
+    return json(ctx.res, 409, { error: 'locked', code: 'custom_award.template_locked' });
+  if (deleted === 'not_found') return json(ctx.res, 404, NOT_FOUND);
   bustCustomAwardCatalog();
   json(ctx.res, 200, { ok: true });
 }
@@ -505,6 +508,7 @@ async function grantIssueFromTemplate(
   templateTitle: string,
   templateDescription: string,
   recipient: string,
+  quiet = false,
 ): Promise<CustomAwardGrantResult | 'busy' | 'disabled'> {
   const svc = customAwardsService();
   if (svc) {
@@ -515,6 +519,7 @@ async function grantIssueFromTemplate(
       templateDescription,
       `ui:${templateId}`,
       templateId,
+      { quiet },
     );
   }
   return grantCustomAwardFromTemplate(rt.store, {
@@ -528,52 +533,19 @@ async function grantIssueFromTemplate(
   });
 }
 
-/** POST /api/custom-awards/issue { character, template, recipient } */
-async function issueTemplateHandler(ctx: Ctx): Promise<void> {
-  const rt = await useRuntime();
-  const rules = rt.achievementRules();
-  if (!rt.enabled() || !rules) return json(ctx.res, 404, NOT_FOUND);
-  const body = (ctx.body ?? {}) as Record<string, unknown>;
-  const templateId = positiveInt(body.template);
-  const recipient = typeof body.recipient === 'string' ? body.recipient.trim() : '';
-  if (templateId === null || !recipient) return json(ctx.res, 400, INVALID_INPUT);
-  const accountId = ctxAccountId(ctx);
-  const characterId = await resolveActorCharacterId(ctx, rt, body.character);
-  if (characterId === null) return;
-  const giverName = await rt.giverNameForIssue(accountId, characterId);
-  if (!giverName) return json(ctx.res, 404, NOT_FOUND);
-  const template = await rt.templates.get(ctxAccountId(ctx), templateId);
-  if (!template) return json(ctx.res, 404, NOT_FOUND);
-  const result = await grantIssueFromTemplate(
-    rt,
-    rules,
-    accountId,
-    characterId,
-    giverName,
-    templateId,
-    template.title,
-    template.description,
-    recipient,
-  );
-  if (result === 'busy') return json(ctx.res, 429, { error: 'busy', code: 'custom_award.busy' });
-  if (result === 'disabled') return json(ctx.res, 404, NOT_FOUND);
-  if (result.kind !== 'ok') {
-    const code =
-      result.kind === 'not_found'
-        ? 'custom_award.not_found'
-        : result.kind === 'self'
-          ? 'custom_award.self'
-          : result.kind === 'duplicate'
-            ? 'custom_award.duplicate'
-            : result.kind === 'capped'
-              ? 'custom_award.daily_cap'
-              : result.kind === 'exhausted'
-                ? 'custom_award.exhausted'
-                : 'deeds.invalid_input';
-    return json(ctx.res, 409, { ok: false, code });
-  }
-  bustCustomAwardCatalog();
-  customAwardChanged(result.recipientCharacterId);
+function customAwardGrantFailureCode(result: CustomAwardGrantResult): string {
+  if (result.kind === 'not_found') return 'custom_award.not_found';
+  if (result.kind === 'self') return 'custom_award.self';
+  if (result.kind === 'duplicate') return 'custom_award.duplicate';
+  if (result.kind === 'capped') return 'custom_award.daily_cap';
+  if (result.kind === 'exhausted') return 'custom_award.exhausted';
+  return 'deeds.invalid_input';
+}
+
+async function issueRevealJson(
+  result: Extract<CustomAwardGrantResult, { kind: 'ok' }>,
+  image: { imageUrl?: string; imagePending?: boolean },
+): Promise<Record<string, unknown>> {
   const db = await import('./db');
   const recipientPortraitUpdatedAt = await getAccountPortraitVersion(
     db.pool,
@@ -582,13 +554,82 @@ async function issueTemplateHandler(ctx: Ctx): Promise<void> {
   const alertSoundUrl = result.alertSoundStorageKey
     ? friendAwardSoundPublicUrl(result.alertSoundStorageKey)
     : undefined;
-  json(ctx.res, 200, {
-    ok: true,
+  return {
     recipientAccountId: result.recipientAccountId,
     recipientPortraitUpdatedAt,
     ...(alertSoundUrl ? { alertSoundUrl } : {}),
-    ...template.image,
-  });
+    ...image,
+  };
+}
+
+/** POST /api/custom-awards/issue { character, template, recipient | recipients[] } */
+async function issueTemplateHandler(ctx: Ctx): Promise<void> {
+  const rt = await useRuntime();
+  const rules = rt.achievementRules();
+  if (!rt.enabled() || !rules) return json(ctx.res, 404, NOT_FOUND);
+  const body = (ctx.body ?? {}) as Record<string, unknown>;
+  const templateId = positiveInt(body.template);
+  const recipientLabels = parseIssueRecipientLabels(body);
+  if (templateId === null || recipientLabels.length === 0) return json(ctx.res, 400, INVALID_INPUT);
+  const accountId = ctxAccountId(ctx);
+  const characterId = await resolveActorCharacterId(ctx, rt, body.character);
+  if (characterId === null) return;
+  const giverName = await rt.giverNameForIssue(accountId, characterId);
+  if (!giverName) return json(ctx.res, 404, NOT_FOUND);
+  const template = await rt.templates.get(ctxAccountId(ctx), templateId);
+  if (!template) return json(ctx.res, 404, NOT_FOUND);
+
+  const issued: Record<string, unknown>[] = [];
+  const failed: { recipient: string; code: string }[] = [];
+  const batchIssue = recipientLabels.length > 1;
+
+  for (const recipientLabel of recipientLabels) {
+    const result = await grantIssueFromTemplate(
+      rt,
+      rules,
+      accountId,
+      characterId,
+      giverName,
+      templateId,
+      template.title,
+      template.description,
+      recipientLabel,
+      batchIssue,
+    );
+    if (result === 'busy') return json(ctx.res, 429, { error: 'busy', code: 'custom_award.busy' });
+    if (result === 'disabled') return json(ctx.res, 404, NOT_FOUND);
+    if (result.kind !== 'ok') {
+      failed.push({ recipient: recipientLabel, code: customAwardGrantFailureCode(result) });
+      continue;
+    }
+    const reveal = await issueRevealJson(result, template.image ?? {});
+    issued.push({ recipient: recipientLabel, ...reveal });
+    customAwardChanged(result.recipientCharacterId);
+  }
+
+  if (issued.length === 0) {
+    const code = failed[0]?.code ?? 'deeds.invalid_input';
+    return json(ctx.res, 409, { ok: false, code, failed });
+  }
+
+  bustCustomAwardCatalog();
+
+  if (batchIssue && issued.length > 0) {
+    const svc = customAwardsService();
+    if (svc) {
+      const labels = issued
+        .map((row) => (typeof row.recipient === 'string' ? row.recipient.trim() : ''))
+        .filter(Boolean);
+      svc.notifyBatchGrants({ accountId, characterId, name: giverName }, template.title, labels);
+    }
+  }
+
+  if (recipientLabels.length === 1 && issued.length === 1) {
+    json(ctx.res, 200, { ok: true, recipient: recipientLabels[0], ...issued[0] });
+    return;
+  }
+
+  json(ctx.res, 200, { ok: true, issued, ...(failed.length > 0 ? { failed } : {}) });
 }
 
 export const routes: RouteDef[] = [

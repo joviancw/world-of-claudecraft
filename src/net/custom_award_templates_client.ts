@@ -2,22 +2,25 @@
 // and issue over REST (server/custom_awards_routes.ts).
 
 import { apiUrl } from '../client_origin';
-import type { CustomAwardIssueResult } from '../world_api/deeds';
-import { parseCustomAwardIssueResult } from './custom_award_issue_result';
+import { parseCustomAwardVisibility } from '../sim/custom_award_visibility';
+import { parseFriendAwardAlertSoundStatus } from '../ui/custom_award_sound_pick_status';
+import { parseFriendAwardImageFields } from '../ui/friend_award_image_url';
 import type {
+  CustomAwardIssueBatchResult,
+  CustomAwardIssueResult,
   CustomAwardTemplateCreateOutcome,
+  CustomAwardTemplateDeleteOutcome,
   CustomAwardTemplatePatchOptions,
   CustomAwardTemplatePatchOutcome,
   CustomAwardTemplatesSource,
   CustomAwardTemplateView,
 } from '../world_api/deeds';
-import type { CustomAwardsAuth } from './custom_awards_client';
 import { fetchCustomAwardCatalog } from './custom_award_catalog_client';
-import { fetchCustomAwardRecipients } from './custom_award_recipients_client';
-import { parseCustomAwardVisibility } from '../sim/custom_award_visibility';
+import { parseCustomAwardIssueBatchResult } from './custom_award_issue_batch';
+import { parseCustomAwardIssueResult } from './custom_award_issue_result';
 import { coerceAwardCount, coerceMaxGrants } from './custom_award_parse';
-import { parseFriendAwardAlertSoundStatus } from '../ui/custom_award_sound_pick_status';
-import { parseFriendAwardImageFields } from '../ui/friend_award_image_url';
+import { fetchCustomAwardRecipients } from './custom_award_recipients_client';
+import type { CustomAwardsAuth } from './custom_awards_client';
 
 function asTemplate(raw: unknown): CustomAwardTemplateView | null {
   const r = raw as Record<string, unknown> | null;
@@ -69,7 +72,10 @@ export function parseCustomAwardTemplatesBody(body: unknown): CustomAwardTemplat
   return out;
 }
 
-function createCode(status: number, body: Record<string, unknown>): CustomAwardTemplateCreateOutcome {
+function createCode(
+  status: number,
+  body: Record<string, unknown>,
+): CustomAwardTemplateCreateOutcome {
   if (status === 200 && body.ok === true) return 'ok';
   if (status === 400) return 'invalid';
   const code = body.code;
@@ -83,9 +89,7 @@ export function customAwardTemplatesClient(
   fetchImpl: typeof fetch = (...args) => fetch(...args),
 ): CustomAwardTemplatesSource {
   const authHeaders = (a: CustomAwardsAuth, jsonBody?: unknown) => ({
-    ...(jsonBody !== undefined
-      ? { 'Content-Type': 'application/json' as const }
-      : {}),
+    ...(jsonBody !== undefined ? { 'Content-Type': 'application/json' as const } : {}),
     Authorization: `Bearer ${a.token}`,
   });
   return {
@@ -94,6 +98,7 @@ export function customAwardTemplatesClient(
       try {
         const res = await fetchImpl(apiUrl('/api/custom-award-templates', a.base), {
           headers: authHeaders(a),
+          cache: 'no-store',
         });
         if (!res.ok) return null;
         return parseCustomAwardTemplatesBody(await res.json());
@@ -128,7 +133,8 @@ export function customAwardTemplatesClient(
       const payload: Record<string, unknown> = { character: a.characterId, template: templateId };
       if (options.isPublic !== undefined) payload.is_public = options.isPublic;
       if (options.maxGrants !== undefined) payload.max_grants = options.maxGrants;
-      if (options.defaultVisibility !== undefined) payload.default_visibility = options.defaultVisibility;
+      if (options.defaultVisibility !== undefined)
+        payload.default_visibility = options.defaultVisibility;
       if (options.title !== undefined) payload.title = options.title;
       if (options.description !== undefined) payload.description = options.description;
       try {
@@ -156,9 +162,11 @@ export function customAwardTemplatesClient(
           headers: authHeaders(a, { character: a.characterId, template: templateId }),
           body: JSON.stringify({ character: a.characterId, template: templateId }),
         });
-        return res.ok;
+        if (res.ok) return 'ok';
+        if (res.status === 409) return 'locked';
+        return 'failed';
       } catch {
-        return false;
+        return 'failed';
       }
     },
     async listRecipientNames() {
@@ -193,6 +201,43 @@ export function customAwardTemplatesClient(
         return parseCustomAwardIssueResult(body);
       } catch {
         return { outcome: 'failed' };
+      }
+    },
+    async issueMany(templateId, recipientNames): Promise<CustomAwardIssueBatchResult> {
+      const labels = recipientNames.map((n) => n.trim()).filter(Boolean);
+      if (labels.length === 0) return { issued: [], failed: [] };
+      const a = auth();
+      try {
+        const payload =
+          labels.length === 1
+            ? {
+                character: a.characterId,
+                template: templateId,
+                recipient: labels[0],
+              }
+            : {
+                character: a.characterId,
+                template: templateId,
+                recipients: labels,
+              };
+        const res = await fetchImpl(apiUrl('/api/custom-awards/issue', a.base), {
+          method: 'POST',
+          headers: authHeaders(a, payload),
+          body: JSON.stringify(payload),
+        });
+        if (res.status === 429) {
+          return {
+            issued: [],
+            failed: labels.map((recipientName) => ({ recipientName, outcome: 'busy' as const })),
+          };
+        }
+        const body = (await res.json()) as Record<string, unknown>;
+        return parseCustomAwardIssueBatchResult(body);
+      } catch {
+        return {
+          issued: [],
+          failed: labels.map((recipientName) => ({ recipientName, outcome: 'failed' as const })),
+        };
       }
     },
   };

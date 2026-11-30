@@ -31,7 +31,10 @@ export interface FriendAwardsSession {
 }
 
 export interface FriendAwardIssuedInfo {
+  /** Locale-formatted label for UI (one name or a conjunction list). */
   recipientName: string;
+  /** Raw recipient labels when more than one player earned the award at once. */
+  recipientNames?: readonly string[];
   title: string;
   description: string;
   giverName: string;

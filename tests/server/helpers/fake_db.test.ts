@@ -33,6 +33,7 @@ function xpRow(name: string, lifetimeXp: number, characterId = 1): LifetimeXpLea
     prestigeRank: 0,
     activeTitle: null,
     guild: null,
+    accountAlias: name,
   };
 }
 

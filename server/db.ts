@@ -582,6 +582,10 @@ CREATE TABLE IF NOT EXISTS account_mount_cosmetics (
 -- reach a client. is_streamer is kept separate from the links so an operator can
 -- switch the flair off without losing the URLs they typed.
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS is_ai BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS alias TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS accounts_alias_lower
+  ON accounts (lower(trim(alias)))
+  WHERE alias IS NOT NULL AND trim(alias) <> '';
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS is_streamer BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS streamer_links JSONB NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS email TEXT;
@@ -1745,6 +1749,7 @@ export async function accountAndScopeForToken(
 export interface AccountInfoRow {
   id: number;
   username: string;
+  alias?: string | null;
   password_hash: string;
   // Whether the owner set a real password (false for a Discord-provisioned account
   // that still only has its placeholder hash). The unlink + portal flows read it.
@@ -1761,7 +1766,7 @@ export interface AccountInfoRow {
 // which keys on username for the login path.
 export async function accountById(accountId: number): Promise<AccountInfoRow | null> {
   const res = await pool.query(
-    `SELECT id, username, password_hash, password_set, email, created_at, deactivated_at, locale, marketing_opt_in
+    `SELECT id, username, alias, password_hash, password_set, email, created_at, deactivated_at, locale, marketing_opt_in
      FROM accounts WHERE id = $1`,
     [accountId],
   );
@@ -3744,6 +3749,7 @@ export interface LifetimeXpLeaderRow {
   // name on both ranked surfaces (the home-page board and the in-game panel),
   // the same `<Guild>` treatment the nameplate already uses.
   guild: string | null;
+  accountAlias: string;
 }
 
 // Guild display name per ranked character, as a SELECT-list scalar subquery so
@@ -3770,35 +3776,38 @@ export async function topLifetimeXp(
   // Capped at LEADERBOARD_MAX (1000): the in-game board pages through this whole
   // cached window, so a realm with hundreds of max-level players is fully ranked.
   const cap = Math.max(1, Math.min(LEADERBOARD_MAX, limit));
+  const charLifetimeXp = LIFETIME_XP_EXPR.replace(/\bstate\b/g, 'characters.state');
   const res = await runWithStatementTimeout(DB_HEAVY_STATEMENT_TIMEOUT_MS, (query) =>
     opts.global
       ? query(
-          `SELECT id AS character_id, name, class, level, realm,
-                COALESCE((state->>'lifetimeXp')::bigint, 0) AS lifetime_xp,
-                COALESCE((state->>'prestigeRank')::int, 0)  AS prestige_rank,
-                state->>'activeTitle' AS active_title,
+          `SELECT characters.id AS character_id, characters.name, characters.class, characters.level, characters.realm,
+                COALESCE((characters.state->>'lifetimeXp')::bigint, 0) AS lifetime_xp,
+                COALESCE((characters.state->>'prestigeRank')::int, 0)  AS prestige_rank,
+                characters.state->>'activeTitle' AS active_title,
+                COALESCE(NULLIF(trim(a.alias), ''), a.username) AS account_alias,
                 ${LEADER_GUILD_NAME_SQL}
            FROM characters
-          WHERE state IS NOT NULL
-            AND ${LIFETIME_XP_EXPR} > 0
-            AND EXISTS (SELECT 1 FROM accounts a
-                         WHERE a.id = characters.account_id AND ${ELIGIBLE_ACCOUNT_SQL})
-          ORDER BY ${LIFETIME_XP_EXPR} DESC, level DESC, name ASC
+           JOIN accounts a ON a.id = characters.account_id
+          WHERE characters.state IS NOT NULL
+            AND ${charLifetimeXp} > 0
+            AND ${ELIGIBLE_ACCOUNT_SQL}
+          ORDER BY ${charLifetimeXp} DESC, characters.level DESC, characters.name ASC
           LIMIT $1`,
           [cap],
         )
       : query(
-          `SELECT id AS character_id, name, class, level, realm,
-                COALESCE((state->>'lifetimeXp')::bigint, 0) AS lifetime_xp,
-                COALESCE((state->>'prestigeRank')::int, 0)  AS prestige_rank,
-                state->>'activeTitle' AS active_title,
+          `SELECT characters.id AS character_id, characters.name, characters.class, characters.level, characters.realm,
+                COALESCE((characters.state->>'lifetimeXp')::bigint, 0) AS lifetime_xp,
+                COALESCE((characters.state->>'prestigeRank')::int, 0)  AS prestige_rank,
+                characters.state->>'activeTitle' AS active_title,
+                COALESCE(NULLIF(trim(a.alias), ''), a.username) AS account_alias,
                 ${LEADER_GUILD_NAME_SQL}
            FROM characters
-          WHERE realm = $1 AND state IS NOT NULL
-            AND ${LIFETIME_XP_EXPR} > 0
-            AND EXISTS (SELECT 1 FROM accounts a
-                         WHERE a.id = characters.account_id AND ${ELIGIBLE_ACCOUNT_SQL})
-          ORDER BY ${LIFETIME_XP_EXPR} DESC, level DESC, name ASC
+           JOIN accounts a ON a.id = characters.account_id
+          WHERE characters.realm = $1 AND characters.state IS NOT NULL
+            AND ${charLifetimeXp} > 0
+            AND ${ELIGIBLE_ACCOUNT_SQL}
+          ORDER BY ${charLifetimeXp} DESC, characters.level DESC, characters.name ASC
           LIMIT $2`,
           [REALM, cap],
         ),
@@ -3816,6 +3825,7 @@ export async function topLifetimeXp(
       typeof r.active_title === 'string' && r.active_title !== '' ? r.active_title : null,
     // Same normalization: the subquery yields NULL for an unguilded character.
     guild: typeof r.guild_name === 'string' && r.guild_name !== '' ? r.guild_name : null,
+    accountAlias: typeof r.account_alias === 'string' ? r.account_alias : '',
   }));
 }
 

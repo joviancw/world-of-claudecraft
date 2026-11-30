@@ -20,6 +20,8 @@ import {
   normalizeEmail,
   verifyPassword,
 } from './auth';
+import { accountAliasWire, validateAccountAliasCandidate } from './account_alias';
+import { setAccountAlias } from './account_alias_db';
 import {
   type AccountRow,
   accountAndScopeForToken,
@@ -122,8 +124,11 @@ export async function handleAccountWhoami(
   if (!acct) return json(res, 404, { error: 'account not found', code: 'account.not_found' });
   const characterCount = await characterCountForAccount(accountId);
   const twoFactorEnabled = await accountTwoFactorEnabled(accountId);
+  const aliasWire = accountAliasWire(acct.username, acct.alias ?? null);
   return json(res, 200, {
     username: acct.username,
+    alias: aliasWire.alias,
+    displayAlias: aliasWire.displayAlias,
     email: acct.email ?? '',
     // True when the account has no recovery address yet: the client uses this to
     // force the mandatory-email prompt (e.g. on a restored session that skipped
@@ -476,6 +481,41 @@ export async function handleAccountExport(
   return void res.end(JSON.stringify(bundle, null, 2));
 }
 
+// POST /api/account/alias: set or clear the public account alias (unique per realm).
+export async function handleAccountSetAlias(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  accountId: number,
+): Promise<void> {
+  if (!rateLimited(req).allowed) return json(res, 429, { error: 'too many attempts, slow down' });
+  const body = await readBody(req);
+  const raw = typeof body.alias === 'string' ? body.alias : '';
+  const acct = await accountById(accountId);
+  if (!acct) return json(res, 404, { error: 'account not found', code: 'account.not_found' });
+  const shapeErr = validateAccountAliasCandidate(raw);
+  if (shapeErr === 'invalid') {
+    return json(res, 400, {
+      error: 'alias is not a valid name',
+      code: 'account.alias_invalid',
+    });
+  }
+  if (shapeErr === 'not_allowed') {
+    return json(res, 400, {
+      error: 'that alias is not allowed',
+      code: 'account.alias_not_allowed',
+    });
+  }
+  const result = await setAccountAlias(pool, accountId, raw);
+  if (result === 'taken') {
+    return json(res, 409, {
+      error: 'that alias is already taken',
+      code: 'account.alias_taken',
+    });
+  }
+  const wire = accountAliasWire(acct.username, raw.trim() || null);
+  return json(res, 200, { alias: wire.alias, displayAlias: wire.displayAlias });
+}
+
 // POST /api/account/marketing: set the marketing opt-in flag. Opting in mints a
 // stable unsubscribe token so every future marketing email can carry a working
 // one-click unsubscribe link.
@@ -812,6 +852,11 @@ async function whoamiHandler(ctx: Ctx): Promise<void> {
   return handleAccountWhoami(ctx.res, ctxAccountId(ctx));
 }
 
+/** POST /api/account/alias: set or clear the public account alias. */
+async function aliasHandler(ctx: Ctx): Promise<void> {
+  return handleAccountSetAlias(ctx.req, ctx.res, ctxAccountId(ctx));
+}
+
 /** POST /api/account/password: re-verify + rotate password, keeping this session alive. */
 async function passwordHandler(ctx: Ctx): Promise<void> {
   const callerToken = bearerToken(ctx.req);
@@ -955,6 +1000,13 @@ export const routes: RouteDef[] = [
     surface: 'api',
     middleware: [activeGuard],
     handler: whoamiHandler,
+  },
+  {
+    method: 'POST',
+    path: '/api/account/alias',
+    surface: 'api',
+    middleware: [activeGuard],
+    handler: aliasHandler,
   },
   {
     method: 'POST',

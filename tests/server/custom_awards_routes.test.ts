@@ -149,7 +149,7 @@ function fakeTemplates(): CustomAwardTemplatesStore {
     },
     delete: async (accountId, id) => {
       templateCalls.push(`delete:${accountId}:${id}`);
-      return id === template.id;
+      return id === template.id ? 'ok' : 'not_found';
     },
     get: async (accountId, id) => {
       templateCalls.push(`get:${accountId}:${id}`);
@@ -249,6 +249,31 @@ describe('POST /api/custom-awards/hide and /reject', () => {
     const r = await call('POST', '/api/custom-awards/reject', { body: { award: award.id } });
     expect(r).toEqual({ status: 200, body: { ok: true } });
     expect(calls).toEqual([`hide:${OWNER}:5:true`, `hide:${OWNER}:5:false`, `reject:${OWNER}:5`]);
+  });
+});
+
+describe('DELETE /api/custom-award-templates', () => {
+  it('deletes when the store allows it', async () => {
+    const r = await call('DELETE', '/api/custom-award-templates', {
+      body: { character: MINE, template: template.id },
+    });
+    expect(r).toEqual({ status: 200, body: { ok: true } });
+    expect(templateCalls).toContain(`delete:${OWNER}:${template.id}`);
+  });
+
+  it('maps a locked store outcome to 409', async () => {
+    configureCustomAwardsRuntime({
+      ...baseRuntime(),
+      templates: {
+        ...fakeTemplates(),
+        delete: async () => 'locked',
+      },
+    });
+    const r = await call('DELETE', '/api/custom-award-templates', {
+      body: { character: MINE, template: template.id },
+    });
+    expect(r.status).toBe(409);
+    expect(r.body.code).toBe('custom_award.template_locked');
   });
 });
 

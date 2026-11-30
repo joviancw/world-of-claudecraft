@@ -199,6 +199,21 @@ export interface CustomAwardIssueResult {
   reveal?: CustomAwardIssueReveal;
 }
 
+export interface CustomAwardIssueBatchEntry {
+  recipientName: string;
+  reveal?: CustomAwardIssueReveal;
+}
+
+export interface CustomAwardIssueBatchFailure {
+  recipientName: string;
+  outcome: Exclude<CustomAwardIssueOutcome, 'ok'>;
+}
+
+export interface CustomAwardIssueBatchResult {
+  issued: readonly CustomAwardIssueBatchEntry[];
+  failed: readonly CustomAwardIssueBatchFailure[];
+}
+
 export type CustomAwardTemplateCreateOutcome = 'ok' | 'failed' | 'invalid' | 'duplicate' | 'capped';
 
 // Templates the self character keeps and issues to other players.
@@ -214,6 +229,8 @@ export type CustomAwardTemplatePatchOutcome =
   | 'duplicate'
   | 'locked'
   | 'cap_too_low';
+
+export type CustomAwardTemplateDeleteOutcome = 'ok' | 'failed' | 'locked';
 
 export interface CustomAwardTemplatePatchOptions {
   isPublic?: boolean;
@@ -234,8 +251,12 @@ export interface CustomAwardTemplatesSource {
     templateId: number,
     options: CustomAwardTemplatePatchOptions,
   ): Promise<CustomAwardTemplatePatchOutcome>;
-  delete(templateId: number): Promise<boolean>;
+  delete(templateId: number): Promise<CustomAwardTemplateDeleteOutcome>;
   issue(templateId: number, recipientName: string): Promise<CustomAwardIssueResult>;
+  issueMany(
+    templateId: number,
+    recipientNames: readonly string[],
+  ): Promise<CustomAwardIssueBatchResult>;
   // Every other character on this realm (for the issue picker); null on failure.
   listRecipientNames(): Promise<readonly string[] | null>;
   // The public achievements catalog (Friend Awards Browse tab); null on failure.

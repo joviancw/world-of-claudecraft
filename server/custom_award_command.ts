@@ -14,7 +14,9 @@
 // (the reason server/flair_command.ts exists too).
 
 import {
+  customAwardAnnouncementManyMessage,
   customAwardAnnouncementMessage,
+  customAwardSentManyMessage,
   customAwardSentMessage,
 } from '../src/sim/custom_award_messages';
 import { cleanRealmMotdText } from './realm_motd';
@@ -46,7 +48,9 @@ export function customAwardDailyCap(cap: number): string {
 }
 
 export const customAwardSent = customAwardSentMessage;
+export const customAwardSentMany = customAwardSentManyMessage;
 export const customAwardAnnouncement = customAwardAnnouncementMessage;
+export const customAwardAnnouncementMany = customAwardAnnouncementManyMessage;
 
 /** Parse a chat line as /award, or null when it is not one. */
 export function parseCustomAwardCommand(text: string): CustomAwardCommand | null {

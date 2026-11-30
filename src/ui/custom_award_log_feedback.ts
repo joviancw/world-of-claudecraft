@@ -19,7 +19,7 @@ export interface CustomAwardSentParts {
 }
 
 const ANNOUNCEMENT =
-  /^ACHIEVEMENT UNLOCKED! (.+?) has earned "([^"]+)"! Awarded by (.+)\.$/;
+  /^ACHIEVEMENT UNLOCKED! (.+?) ha(?:s|ve) earned "([^"]+)"! Awarded by (.+)\.$/;
 
 const SENT = /^You awarded "([^"]+)" to (.+)\.$/;
 

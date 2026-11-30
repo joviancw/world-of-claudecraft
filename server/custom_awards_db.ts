@@ -85,8 +85,18 @@ ALTER TABLE custom_awards ADD COLUMN IF NOT EXISTS alert_sound_storage_key TEXT;
 `;
 
 export const FIND_AWARD_RECIPIENT_SQL = `
-SELECT id, account_id, name FROM characters
-WHERE realm = $1 AND lower(name) = lower($2)
+SELECT c.id, c.account_id, c.name
+FROM characters c
+JOIN accounts a ON a.id = c.account_id
+WHERE c.realm = $1
+  AND (
+    lower(COALESCE(NULLIF(trim(a.alias), ''), a.username)) = lower($2)
+    OR lower(c.name) = lower($2)
+  )
+ORDER BY
+  CASE WHEN lower(COALESCE(NULLIF(trim(a.alias), ''), a.username)) = lower($2) THEN 0 ELSE 1 END,
+  c.level DESC,
+  c.id ASC
 LIMIT 1`;
 
 // The daily cap and the duplicate rule land in ONE statement: the insert runs
@@ -183,6 +193,7 @@ export const LEADERBOARD_FRIEND_AWARDS_PER_CHARACTER = 24;
 /** Every visible friend award on this realm (for the public hall page). */
 export const LIST_REALM_FRIEND_AWARDS_HALL_SQL = `
 SELECT r.account_id, r.name AS recipient_name,
+       COALESCE(NULLIF(trim(ac.alias), ''), ac.username) AS account_alias,
        a.id, a.title, a.description,
        ${CUSTOM_AWARD_VISIBILITY_SQL} AS visibility,
        COALESCE(g.name, a.giver_name) AS giver_name,
@@ -194,6 +205,7 @@ SELECT r.account_id, r.name AS recipient_name,
        ${templateImageColumnsSql('t')}
 FROM custom_awards a
 JOIN characters r ON r.id = a.recipient_character_id
+JOIN accounts ac ON ac.id = r.account_id
 LEFT JOIN characters g ON g.id = a.giver_character_id
 LEFT JOIN custom_award_templates t ON t.id = a.template_id
 WHERE r.realm = $1 AND NOT a.rejected AND ${CUSTOM_AWARD_VISIBILITY_SQL} <> 'secret'
@@ -279,6 +291,7 @@ LIMIT ${CUSTOM_AWARD_FEED_PAGE_SIZE}`;
 export interface FriendAwardsHallDbRow {
   accountId: number;
   recipientName: string;
+  accountAlias: string;
   id: number;
   title: string;
   description: string;
@@ -317,9 +330,14 @@ export async function listRealmFriendAwardsHallRows(
     const keyRaw = row.alert_sound_storage_key;
     const alertSoundStorageKey =
       typeof keyRaw === 'string' && keyRaw.trim() !== '' ? keyRaw.trim() : null;
+    const accountAlias =
+      typeof row.account_alias === 'string' && row.account_alias.trim() !== ''
+        ? row.account_alias.trim()
+        : recipientName;
     out.push({
       accountId,
       recipientName,
+      accountAlias,
       id: pub.id,
       title: pub.title,
       description: pub.description,

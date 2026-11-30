@@ -10,24 +10,32 @@ import type {
   CustomAwardTemplateView,
 } from '../../world_api/deeds';
 import { catalogVisibilityLabelKey } from '../custom_award_catalog_visibility';
-import { buildRecipientPicker, labeledControl, labeledInput } from '../custom_award_form_fields';
+import {
+  buildRecipientCheckboxPicker,
+  labeledControl,
+  labeledInput,
+} from '../custom_award_form_fields';
 import {
   isFriendAwardSoundPickPending,
   markFriendAwardIssueSoundControl,
   patchTemplateSoundPickIndicators,
+  setFriendAwardIssueControlPending,
+  templateSoundPickUiBehind,
   wrapCustomAwardIssueControl,
 } from '../custom_award_sound_pick_status';
 import { buildCustomAwardVisibilityField } from '../custom_award_visibility_field';
 import { esc } from '../esc';
 import { openFriendAwardDetailDialog } from '../friend_award_detail_dialog';
+import { formatFriendAwardRecipientList } from '../friend_award_recipient_list';
 import { t } from '../i18n';
 import { swapFriendAwardArt } from './art_swap';
-import { templateCardHtml, templateDetail } from './catalog_cards';
+import { templateAuthoredListCardHtml, templateDetail } from './catalog_cards';
+import { catalogSoundBadgeHtml, templateSoundBadgeHtml } from './catalog_sound_state_core';
 import type { FriendAwardsHubHost, FriendAwardsSession } from './host';
 import { elementShowing, startPendingPoll } from './pending_poll';
 import type { PendingPoll } from './pending_poll_core';
 
-const SOUND_POLL_MS = 4000;
+const SOUND_POLL_MS = 2500;
 
 const soundPickPending = (row: CustomAwardTemplateView): boolean =>
   isFriendAwardSoundPickPending(row.alertSoundStatus);
@@ -97,6 +105,7 @@ class AuthoredPanel {
   private readonly status: HTMLElement;
   private soundPoll: PendingPoll | null = null;
   private readonly latestRows = new Map<number, CustomAwardTemplateView>();
+  private confirmingDeleteId: number | null = null;
   private disposed = false;
 
   constructor(
@@ -129,8 +138,8 @@ class AuthoredPanel {
     this.stopPoll();
   }
 
-  private setStatus(key: StatusKey): void {
-    this.status.textContent = t(key);
+  private setStatus(key: StatusKey, params?: Parameters<typeof t>[1]): void {
+    this.status.textContent = params !== undefined ? t(key, params) : t(key);
   }
 
   // ----- create form ------------------------------------------------------
@@ -180,6 +189,8 @@ class AuthoredPanel {
           void this.paintList();
         });
     });
+    const deleteHint = hint(doc);
+    deleteHint.textContent = t('hudChrome.customAward.templatesDeleteHint');
     section.append(
       head,
       labeledInput(doc, 'hudChrome.customAward.templatesTitleField', title),
@@ -187,6 +198,7 @@ class AuthoredPanel {
       labeledControl(doc, 'hudChrome.customAward.templatesDefaultVisibilityField', visField),
       hint(doc),
       labeledInput(doc, 'hudChrome.customAward.templatesMaxEarnersLabel', max),
+      deleteHint,
       createBtn,
     );
     return section;
@@ -202,7 +214,13 @@ class AuthoredPanel {
       this.listHost.innerHTML = `<div class="fa-empty">${esc(t('hudChrome.customAward.templatesEmpty'))}</div>`;
       return;
     }
-    this.listHost.innerHTML = `<div class="fa-catalog">${rows.map(templateCardHtml).join('')}</div>`;
+    this.listHost.innerHTML = `<div class="fa-catalog">${rows
+      .map((row) =>
+        templateAuthoredListCardHtml(row, {
+          confirmingDelete: this.confirmingDeleteId === row.id,
+        }),
+      )
+      .join('')}</div>`;
     this.latestRows.clear();
     for (const row of rows) {
       this.latestRows.set(row.id, row);
@@ -217,6 +235,12 @@ class AuthoredPanel {
       openFriendAwardDetailDialog(
         templateDetail(this.latestRows.get(row.id) ?? row, this.session.giverName),
         this.host.soundBase,
+        {
+          templateDelete: {
+            grantsUsed: (this.latestRows.get(row.id) ?? row).grantsUsed,
+            onDelete: () => this.deleteTemplate(row.id),
+          },
+        },
       );
     card.addEventListener('click', (ev) => {
       const target = ev.target;
@@ -230,67 +254,173 @@ class AuthoredPanel {
       ev.preventDefault();
       open();
     });
-    const actions = this.doc.createElement('div');
-    actions.className = 'fa-authored-actions';
-    const soundPending = isFriendAwardSoundPickPending(row.alertSoundStatus);
-    const issue = this.issueControls(row, soundPending);
-    const edit = this.editControls(row);
-    actions.append(
-      wrapCustomAwardIssueControl(this.doc, issue.button, soundPending),
-      issue.panel,
-      edit.button,
-      edit.panel,
+    const actions =
+      card.querySelector('.fa-authored-actions') ??
+      (() => {
+        const el = this.doc.createElement('div');
+        el.className = 'fa-authored-actions';
+        card.append(el);
+        return el;
+      })();
+    const issueBtn = actions.querySelector<HTMLButtonElement>('[data-fa-action="issue"]');
+    const deleteBtn = actions.querySelector<HTMLButtonElement>('[data-fa-action="delete"]');
+    const editBtn = actions.querySelector<HTMLButtonElement>('[data-fa-action="edit"]');
+    const issue = this.issueControls(row, issueBtn ?? undefined);
+    if (deleteBtn) this.wireDeleteButton(deleteBtn, row);
+    else actions.append(this.deleteControls(row).button);
+    const edit = this.editControls(row, editBtn ?? undefined);
+    if (!issueBtn) {
+      actions.prepend(issue.button);
+    }
+    if (!editBtn) actions.append(edit.button);
+    actions.append(issue.panel, edit.panel);
+  }
+
+  private async deleteTemplate(templateId: number): Promise<boolean> {
+    const outcome = await this.templates.delete(templateId);
+    this.setStatus(
+      outcome === 'ok'
+        ? 'hudChrome.customAward.templatesDeleted'
+        : outcome === 'locked'
+          ? 'hudChrome.customAward.templatesDeleteLocked'
+          : 'hudChrome.customAward.actionFailed',
     );
-    card.append(actions);
+    if (outcome !== 'ok') return false;
+    this.confirmingDeleteId = null;
+    await this.paintList();
+    return true;
+  }
+
+  private deleteControls(row: CustomAwardTemplateView): { button: HTMLButtonElement } {
+    const doc = this.doc;
+    const delBtn = button(doc, 'btn btn-danger', 'hudChrome.customAward.templatesDelete');
+    delBtn.dataset.faTemplateDelete = '1';
+    delBtn.dataset.faAction = 'delete';
+    this.wireDeleteButton(delBtn, row);
+    return { button: delBtn };
+  }
+
+  private wireDeleteButton(delBtn: HTMLButtonElement, row: CustomAwardTemplateView): void {
+    const confirming = this.confirmingDeleteId === row.id;
+    delBtn.textContent = t(
+      confirming
+        ? 'hudChrome.customAward.templatesConfirmDelete'
+        : 'hudChrome.customAward.templatesDelete',
+    );
+    delBtn.setAttribute(
+      'aria-label',
+      t(
+        confirming
+          ? 'hudChrome.customAward.templatesConfirmDeleteAria'
+          : 'hudChrome.customAward.templatesDeleteAria',
+        { title: row.title },
+      ),
+    );
+    if (row.grantsUsed > 0) {
+      delBtn.disabled = true;
+      delBtn.title = t('hudChrome.customAward.templatesDeleteLocked');
+      return;
+    }
+    delBtn.disabled = false;
+    delBtn.title = '';
+    const fresh = delBtn.cloneNode(true) as HTMLButtonElement;
+    delBtn.replaceWith(fresh);
+    fresh.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (this.confirmingDeleteId !== row.id) {
+        this.confirmingDeleteId = row.id;
+        void this.paintList();
+        return;
+      }
+      this.confirmingDeleteId = null;
+      void this.deleteTemplate(row.id).then((ok) => {
+        if (!ok) this.confirmingDeleteId = row.id;
+      });
+    });
   }
 
   private issueControls(
     row: CustomAwardTemplateView,
-    soundPending: boolean,
+    existing?: HTMLButtonElement,
   ): { button: HTMLButtonElement; panel: HTMLElement } {
     const doc = this.doc;
-    const issueBtn = button(doc, 'btn btn-primary', 'hudChrome.customAward.templatesIssue');
+    const issueBtn =
+      existing ?? button(doc, 'btn btn-primary', 'hudChrome.customAward.templatesIssue');
+    issueBtn.dataset.faAction = 'issue';
     markFriendAwardIssueSoundControl(issueBtn);
-    if (soundPending) issueBtn.setAttribute('aria-busy', 'true');
+    const liveRow = (): CustomAwardTemplateView => this.latestRows.get(row.id) ?? row;
+    const soundIsPending = (): boolean => isFriendAwardSoundPickPending(liveRow().alertSoundStatus);
+    const applySoundGate = (): void => {
+      const pending = soundIsPending();
+      setFriendAwardIssueControlPending(doc, issueBtn, pending);
+    };
+    applySoundGate();
     const panel = doc.createElement('div');
     panel.className = 'fa-issue-panel';
     panel.hidden = true;
-    let picker = buildRecipientPicker(doc, []);
+    let picker = buildRecipientCheckboxPicker(doc, []);
     const sendBtn = button(doc, 'btn btn-primary', 'hudChrome.customAward.templatesSend');
+    sendBtn.dataset.faAction = 'send';
     markFriendAwardIssueSoundControl(sendBtn);
-    const fillPanel = (): void =>
-      panel.replaceChildren(picker.root, wrapCustomAwardIssueControl(doc, sendBtn, soundPending));
+    const fillPanel = (): void => {
+      const pending = soundIsPending();
+      panel.replaceChildren(picker.root, wrapCustomAwardIssueControl(doc, sendBtn, pending));
+    };
     fillPanel();
     issueBtn.addEventListener('click', () => {
+      applySoundGate();
+      if (soundIsPending()) return;
       const opening = panel.hidden;
       panel.hidden = !opening;
       if (!opening) return;
       void (async () => {
         const names = (await this.templates.listRecipientNames()) ?? [];
-        picker = buildRecipientPicker(doc, names);
+        picker = buildRecipientCheckboxPicker(doc, names);
         fillPanel();
         picker.focus();
       })();
     });
     sendBtn.addEventListener('click', () => {
-      const name = picker.value();
-      if (!name) return;
-      void this.templates.issue(row.id, name).then((result) => {
-        const outcome = result.outcome;
-        this.setStatus(
-          outcome === 'ok'
-            ? 'hudChrome.customAward.sent'
-            : outcome === 'exhausted'
+      if (soundIsPending()) return;
+      const selected = picker.selected();
+      if (selected.length === 0) {
+        this.setStatus('hudChrome.customAward.templatesRecipientRequired');
+        return;
+      }
+      void this.templates.issueMany(row.id, selected).then((batch) => {
+        const issuedNames = batch.issued.map((e) => e.recipientName).filter(Boolean);
+        if (issuedNames.length === 0) {
+          const outcome = batch.failed[0]?.outcome ?? 'failed';
+          this.setStatus(
+            outcome === 'exhausted'
               ? 'hudChrome.customAward.exhausted'
-              : 'hudChrome.customAward.actionFailed',
-        );
-        if (outcome !== 'ok') return;
+              : outcome === 'capped'
+                ? 'hudChrome.customAward.templatesDailyCap'
+                : 'hudChrome.customAward.actionFailed',
+          );
+          return;
+        }
+        const namesLabel = formatFriendAwardRecipientList(issuedNames);
+        if (batch.failed.length > 0) {
+          const failedLabel = formatFriendAwardRecipientList(
+            batch.failed.map((f) => f.recipientName).filter(Boolean),
+          );
+          this.setStatus('hudChrome.customAward.templatesIssuePartial', {
+            names: namesLabel,
+            failed: failedLabel,
+          });
+        } else {
+          this.setStatus('hudChrome.customAward.sent', { title: row.title, name: namesLabel });
+        }
+        picker.reset();
+        panel.hidden = true;
         this.host.onIssued({
-          recipientName: name,
+          recipientName: namesLabel,
+          recipientNames: issuedNames,
           title: row.title,
           description: row.description,
           giverName: this.session.giverName,
-          ...(result.reveal ? { reveal: result.reveal } : {}),
+          ...(batch.issued[0]?.reveal ? { reveal: batch.issued[0].reveal } : {}),
         });
         void this.paintList();
       });
@@ -298,12 +428,16 @@ class AuthoredPanel {
     return { button: issueBtn, panel };
   }
 
-  private editControls(row: CustomAwardTemplateView): {
+  private editControls(
+    row: CustomAwardTemplateView,
+    existing?: HTMLButtonElement,
+  ): {
     button: HTMLButtonElement;
     panel: HTMLElement;
   } {
     const doc = this.doc;
-    const editBtn = button(doc, 'btn btn-secondary', 'hudChrome.customAward.templatesEdit');
+    const editBtn =
+      existing ?? button(doc, 'btn btn-secondary', 'hudChrome.customAward.templatesEdit');
     const panel = doc.createElement('div');
     panel.className = 'fa-authored-edit';
     panel.hidden = true;
@@ -355,25 +489,98 @@ class AuthoredPanel {
   // ----- clip-status poll (in-place: never a full repaint) -----------------
 
   private syncPoll(rows: readonly CustomAwardTemplateView[]): void {
-    if (this.disposed || !rows.some(awaitingAssets)) return;
+    if (this.disposed) return;
+    const patchRoot = this.listHost;
+    for (const row of rows) this.latestRows.set(row.id, row);
+    if (patchRoot.isConnected) {
+      patchTemplateSoundPickIndicators(patchRoot, rows);
+      this.patchSoundBadges(rows);
+    }
+    const serverWaiting = rows.some(awaitingAssets);
+    const uiWaiting = patchRoot.isConnected && templateSoundPickUiBehind(patchRoot, rows);
+    if (!serverWaiting && !uiWaiting) {
+      this.stopPoll();
+      return;
+    }
     // Retries failed reads, pauses while hidden, wakes when the page regains focus; it rests
     // (and a nudge resumes it) once no clip is picking.
     this.soundPoll ??= startPendingPoll<readonly CustomAwardTemplateView[]>({
       intervalMs: SOUND_POLL_MS,
       read: () => this.templates.list(),
-      apply: (rows) => {
-        patchTemplateSoundPickIndicators(this.listHost, rows);
-        this.patchArt(rows);
-        return rows.some(awaitingAssets);
+      apply: (next) => {
+        for (const row of next) this.latestRows.set(row.id, row);
+        if (patchRoot.isConnected) {
+          patchTemplateSoundPickIndicators(patchRoot, next);
+          this.patchSoundBadges(next);
+          this.patchArt(next);
+        }
+        return next.some(awaitingAssets) || templateSoundPickUiBehind(patchRoot, next);
       },
       alive: () => !this.disposed,
-      canRead: () => elementShowing(this.listHost),
+      canRead: () => !this.disposed && patchRoot.isConnected && elementShowing(this.panel),
     });
-    this.soundPoll.start();
+    if (!this.soundPoll.running) this.soundPoll.start();
+    this.soundPoll.nudge();
+  }
+
+  /** Swap the sound-picker badge on each authored card (catalog parity). */
+  /** If the sound gate unwrap dropped Issue from the card, graft a wired control back in. */
+  private repairIssueAction(card: Element, row: CustomAwardTemplateView): void {
+    if (isFriendAwardSoundPickPending(row.alertSoundStatus)) return;
+    const actions = card.querySelector('.fa-authored-actions');
+    if (!actions) return;
+    const issue = actions.querySelector<HTMLButtonElement>('[data-fa-action="issue"]');
+    if (issue) {
+      setFriendAwardIssueControlPending(this.doc, issue, false);
+      return;
+    }
+    const wired = this.issueControls(row);
+    actions.insertBefore(wired.button, actions.firstChild);
+    if (actions.querySelector('.fa-issue-panel')) {
+      wired.panel.remove();
+    } else {
+      actions.append(wired.panel);
+    }
+  }
+
+  private patchSoundBadges(rows: readonly CustomAwardTemplateView[]): void {
+    if (!this.listHost.isConnected) return;
+    for (const row of rows) {
+      const card = this.listHost.querySelector<HTMLElement>(`[data-template-id="${row.id}"]`);
+      if (!card) continue;
+      const pending = isFriendAwardSoundPickPending(row.alertSoundStatus);
+      const badge = card.querySelector<HTMLElement>('[data-fa-sound]');
+      if (pending) {
+        if (!badge) {
+          const tpl = this.doc.createElement('template');
+          tpl.innerHTML = templateSoundBadgeHtml(row);
+          const el = tpl.content.firstElementChild;
+          if (el) card.querySelector('.fa-authored-actions')?.before(el);
+        }
+        continue;
+      }
+      if (!badge) {
+        const issue = card.querySelector<HTMLButtonElement>('[data-fa-action="issue"]');
+        if (issue) setFriendAwardIssueControlPending(this.doc, issue, pending);
+        continue;
+      }
+      if (row.alertSoundStatus === 'ready' && row.alertSoundUrl) {
+        const tpl = this.doc.createElement('template');
+        tpl.innerHTML = catalogSoundBadgeHtml('ready');
+        const el = tpl.content.firstElementChild;
+        if (el) badge.replaceWith(el);
+      } else {
+        badge.remove();
+      }
+      const issue = card.querySelector<HTMLButtonElement>('[data-fa-action="issue"]');
+      if (issue) setFriendAwardIssueControlPending(this.doc, issue, pending);
+      if (!pending) this.repairIssueAction(card, row);
+    }
   }
 
   /** Swap a card's crest placeholder for its art once stored (in place, no repaint). */
   private patchArt(rows: readonly CustomAwardTemplateView[]): void {
+    if (!this.listHost.isConnected) return;
     for (const row of rows) {
       this.latestRows.set(row.id, row);
       if (row.imagePending) continue;

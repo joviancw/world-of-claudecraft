@@ -8,6 +8,7 @@ describe('buildFriendAwardsHallEntries', () => {
       {
         accountId: 2,
         recipientName: 'Bob',
+        accountAlias: 'Bob',
         id: 1,
         title: 'B1',
         description: '',
@@ -18,6 +19,7 @@ describe('buildFriendAwardsHallEntries', () => {
       {
         accountId: 1,
         recipientName: 'Al',
+        accountAlias: 'Al',
         id: 2,
         title: 'A1',
         description: '',
@@ -28,6 +30,7 @@ describe('buildFriendAwardsHallEntries', () => {
       {
         accountId: 2,
         recipientName: 'Bob',
+        accountAlias: 'Bob',
         id: 3,
         title: 'B2',
         description: '',
@@ -42,11 +45,12 @@ describe('buildFriendAwardsHallEntries', () => {
     expect(entries[1].awardCount).toBe(1);
   });
 
-  it('joins character names for one account with multiple recipients', () => {
+  it('uses the account alias when characters on one account differ', () => {
     const entries = buildFriendAwardsHallEntries([
       {
         accountId: 5,
         recipientName: 'Zed',
+        accountAlias: 'ZenAccount',
         id: 4,
         title: 'Z',
         description: '',
@@ -57,6 +61,7 @@ describe('buildFriendAwardsHallEntries', () => {
       {
         accountId: 5,
         recipientName: 'Amy',
+        accountAlias: 'ZenAccount',
         id: 5,
         title: 'A',
         description: '',
@@ -65,7 +70,7 @@ describe('buildFriendAwardsHallEntries', () => {
         createdAt: 5,
       },
     ]);
-    expect(entries[0].displayName).toBe('Amy, Zed');
+    expect(entries[0].displayName).toBe('ZenAccount');
     expect(entries[0].awards).toHaveLength(2);
   });
 });

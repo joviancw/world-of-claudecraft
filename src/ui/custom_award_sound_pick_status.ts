@@ -37,6 +37,9 @@ export function wrapCustomAwardIssueControl(
   soundPending: boolean,
 ): HTMLElement {
   markFriendAwardIssueSoundControl(control);
+  if (control instanceof HTMLButtonElement) {
+    control.disabled = soundPending;
+  }
   if (!soundPending) return control;
   return wrapFriendAwardIssueControlWithSpinner(doc, control);
 }
@@ -48,19 +51,41 @@ function wrapFriendAwardIssueControlWithSpinner(doc: Document, control: HTMLElem
   return wrap;
 }
 
+/** Lift the control out of its spinner wrap without dropping it from the tree. */
+function unwrapFriendAwardIssueControl(control: HTMLElement): void {
+  const wrap = control.closest('.custom-award-issue-sound-wait');
+  if (!wrap) return;
+  const parent = wrap.parentElement;
+  if (!parent) return;
+  if (control.parentElement === wrap) {
+    parent.insertBefore(control, wrap);
+  }
+  wrap.remove();
+}
+
+/** Drop spinner-only shells that lost their Issue / Send control during a bad unwrap. */
+export function pruneEmptyFriendAwardIssueWaits(scope: Element): void {
+  for (const wrap of [...scope.querySelectorAll('.custom-award-issue-sound-wait')]) {
+    if (!wrap.querySelector('[data-fa-action="issue"], [data-fa-action="send"]')) {
+      wrap.remove();
+    }
+  }
+}
+
 export function setFriendAwardIssueControlPending(
   doc: Document,
   control: HTMLElement,
   pending: boolean,
 ): void {
-  const wrapParent = control.parentElement;
-  const inWrap =
-    wrapParent !== null && wrapParent.classList.contains('custom-award-issue-sound-wait');
+  if (control instanceof HTMLButtonElement) {
+    control.disabled = pending;
+  }
   if (pending) {
     control.setAttribute('aria-busy', 'true');
-    if (inWrap) {
-      if (!wrapParent.querySelector('.custom-award-sound-wait')) {
-        wrapParent.prepend(createFriendAwardSoundWaitSpinner(doc));
+    const existingWrap = control.closest('.custom-award-issue-sound-wait');
+    if (existingWrap) {
+      if (!existingWrap.querySelector('.custom-award-sound-wait, .woc-spinner')) {
+        existingWrap.prepend(createFriendAwardSoundWaitSpinner(doc));
       }
       return;
     }
@@ -71,9 +96,27 @@ export function setFriendAwardIssueControlPending(
     return;
   }
   control.removeAttribute('aria-busy');
-  if (inWrap && wrapParent) {
-    wrapParent.replaceWith(control);
+  unwrapFriendAwardIssueControl(control);
+}
+
+/** True when the server says a clip is ready (or failed) but the card still shows picking. */
+export function templateSoundPickUiBehind(
+  root: Element,
+  templates: ReadonlyArray<{ id: number; alertSoundStatus?: FriendAwardAlertSoundStatus }>,
+): boolean {
+  if (!root.isConnected) return false;
+  for (const t of templates) {
+    if (isFriendAwardSoundPickPending(t.alertSoundStatus)) continue;
+    const rowEl =
+      root.querySelector(`[data-custom-award-template="${t.id}"]`) ??
+      root.querySelector(`[data-template-id="${t.id}"]`);
+    if (!rowEl) continue;
+    if (rowEl.querySelector('[data-fa-sound="pending"]')) return true;
+    if (rowEl.querySelector('.custom-award-issue-sound-wait')) return true;
+    const issue = rowEl.querySelector<HTMLButtonElement>('[data-fa-action="issue"]');
+    if (issue?.disabled && issue.getAttribute('aria-busy') === 'true') return true;
   }
+  return false;
 }
 
 /** Update spinners in place (no full list repaint; keeps open issue panels). */
@@ -82,6 +125,7 @@ export function patchTemplateSoundPickIndicators(
   templates: ReadonlyArray<{ id: number; alertSoundStatus?: FriendAwardAlertSoundStatus }>,
 ): void {
   if (!root.isConnected) return;
+  if (templates.length === 0) return;
   for (const t of templates) {
     const rowEl =
       root.querySelector(`[data-custom-award-template="${t.id}"]`) ??
@@ -89,8 +133,21 @@ export function patchTemplateSoundPickIndicators(
     if (!rowEl) continue;
     const pending = isFriendAwardSoundPickPending(t.alertSoundStatus);
     const doc = rowEl.ownerDocument;
-    for (const control of rowEl.querySelectorAll<HTMLElement>('[data-friend-award-sound-control]')) {
+    const controls = new Set<HTMLElement>();
+    for (const sel of [
+      '[data-friend-award-sound-control]',
+      '[data-fa-action="issue"]',
+      '[data-fa-action="send"]',
+    ] as const) {
+      for (const control of rowEl.querySelectorAll<HTMLElement>(sel)) {
+        controls.add(control);
+      }
+    }
+    for (const control of controls) {
       setFriendAwardIssueControlPending(doc, control, pending);
+    }
+    if (!pending) {
+      pruneEmptyFriendAwardIssueWaits(rowEl);
     }
   }
 }

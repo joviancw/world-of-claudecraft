@@ -9,11 +9,8 @@ import { customTitleId } from '../sim/custom_titles';
 import type { CustomAwardsSource, CustomAwardView } from '../world_api/deeds';
 import {
   applyCustomAwardRejected,
-  applyCustomAwardVisibility,
-  customAwardVisibilityLabelKey,
   type CustomAwardRowModel,
   customAwardsSectionModel,
-  nextCustomAwardVisibility,
 } from './custom_awards_view';
 import { rememberCustomTitleText } from './custom_title_text';
 import { formatDateTime, t } from './i18n';
@@ -109,13 +106,11 @@ export class CustomAwardsSection {
 
   private rowEl(doc: Document, row: CustomAwardRowModel): HTMLElement {
     const el = doc.createElement('div');
-    el.className = `deed-custom-award${row.hidden ? ' is-hidden' : ''}`;
+    el.className = 'deed-custom-award';
     el.dataset.customAward = String(row.id);
     const title = doc.createElement('div');
     title.className = 'deed-custom-award-title';
-    title.textContent = row.hidden
-      ? t('hudChrome.customAward.hiddenTitle', { title: row.title })
-      : row.title;
+    title.textContent = row.title;
     el.append(title);
     if (row.description) {
       const desc = doc.createElement('div');
@@ -133,7 +128,7 @@ export class CustomAwardsSection {
     const actions = doc.createElement('div');
     actions.className = 'deed-custom-award-actions';
     const host = this.titles();
-    if (host && !row.hidden) {
+    if (host) {
       const id = customTitleId(row.id);
       actions.append(
         this.button(
@@ -148,13 +143,6 @@ export class CustomAwardsSection {
       );
     }
     actions.append(
-      this.button(
-        doc,
-        customAwardVisibilityLabelKey(row.visibility),
-        'hudChrome.customAward.visibilityAria',
-        row.title,
-        () => this.cycleVisibility(row.id, row.visibility),
-      ),
       this.button(
         doc,
         row.confirmingReject
@@ -189,18 +177,6 @@ export class CustomAwardsSection {
     host.setActiveTitle(id);
     this.pendingWorn = id;
     this.paint();
-  }
-
-  private cycleVisibility(id: number, visibility: CustomAwardRowModel['visibility']): void {
-    const src = this.source();
-    if (!src || !this.list) return;
-    const next = nextCustomAwardVisibility(visibility);
-    this.confirmingId = null;
-    void src.setVisibility(id, next).then((ok) => {
-      this.failed = !ok;
-      if (ok && this.list) this.list = applyCustomAwardVisibility(this.list, id, next);
-      this.paint();
-    });
   }
 
   private reject(id: number): void {

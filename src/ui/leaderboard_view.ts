@@ -40,6 +40,7 @@ export interface LeaderboardViewer {
 export interface LeaderboardRow {
   rank: number;
   name: string;
+  accountAlias?: string;
   cls: PlayerClass;
   /** CLASSES has this id, so the painter resolves a localized class name + title. */
   knownClass: boolean;
@@ -124,6 +125,7 @@ export function buildLeaderboardView(input: LeaderboardInput): LeaderboardView {
   const rows: LeaderboardRow[] = entries.map((e) => ({
     rank: e.rank,
     name: e.name,
+    accountAlias: e.accountAlias,
     cls: e.cls,
     knownClass: Boolean(CLASSES[e.cls]),
     level: e.level,

@@ -8,7 +8,12 @@ import { esc } from '../esc';
 import { friendAwardArtHtml } from '../friend_award_art';
 import type { FriendAwardCatalogDetail } from '../friend_award_detail_dialog';
 import { t } from '../i18n';
-import { catalogSoundBadgeHtml, isCatalogSoundPending } from './catalog_sound_state_core';
+import { isFriendAwardSoundPickPending } from '../custom_award_sound_pick_status';
+import {
+  catalogSoundBadgeHtml,
+  isCatalogSoundPending,
+  templateSoundBadgeHtml,
+} from './catalog_sound_state_core';
 
 export function catalogDetailFromEntry(entry: CustomAwardCatalogEntry): FriendAwardCatalogDetail {
   return {
@@ -79,5 +84,48 @@ export function templateCardHtml(row: CustomAwardTemplateView): string {
       }),
     )}</p>` +
     `</article>`
+  );
+}
+
+/** My creations list card: action buttons are part of the HTML so the shell website always paints them. */
+export function templateAuthoredListCardHtml(
+  row: CustomAwardTemplateView,
+  opts: { confirmingDelete?: boolean } = {},
+): string {
+  const confirming = opts.confirmingDelete === true;
+  const deleteKey = confirming
+    ? 'hudChrome.customAward.templatesConfirmDelete'
+    : 'hudChrome.customAward.templatesDelete';
+  const deleteAriaKey = confirming
+    ? 'hudChrome.customAward.templatesConfirmDeleteAria'
+    : 'hudChrome.customAward.templatesDeleteAria';
+  const locked = row.grantsUsed > 0;
+  const deleteTitle = locked ? t('hudChrome.customAward.templatesDeleteLocked') : '';
+  const soundPending = isFriendAwardSoundPickPending(row.alertSoundStatus);
+  return (
+    `<article class="fa-catalog-card fa-catalog-card--clickable" data-template-id="${row.id}" role="button" tabindex="0" ` +
+    `aria-label="${esc(t('friendAwards.detailOpen', { title: row.title }))}">` +
+    friendAwardArtHtml(row, 'card') +
+    `<h3 class="fa-catalog-title">${esc(row.title)}</h3>` +
+    (row.description ? `<p class="fa-catalog-desc">${esc(row.description)}</p>` : '') +
+    `<p class="fa-catalog-slots">${esc(customAwardSlotsLabel(row))}</p>` +
+    `<p class="fa-catalog-meta">${esc(
+      t('friendAwards.catalogVisibilityLine', {
+        visibility: t(catalogVisibilityLabelKey(row.defaultVisibility)),
+      }),
+    )}</p>` +
+    templateSoundBadgeHtml(row) +
+    `<div class="fa-authored-actions">` +
+    `<button type="button" class="btn btn-primary" data-fa-action="issue" data-friend-award-sound-control="1"` +
+    `${soundPending ? ' disabled aria-busy="true"' : ''}>` +
+    `${esc(t('hudChrome.customAward.templatesIssue'))}</button>` +
+    `<button type="button" class="btn btn-danger" data-fa-action="delete" data-fa-template-delete="1"` +
+    `${locked ? ' disabled' : ''}` +
+    `${deleteTitle ? ` title="${esc(deleteTitle)}"` : ''}` +
+    ` aria-label="${esc(t(deleteAriaKey, { title: row.title }))}">` +
+    `${esc(t(deleteKey))}</button>` +
+    `<button type="button" class="btn btn-secondary" data-fa-action="edit">` +
+    `${esc(t('hudChrome.customAward.templatesEdit'))}</button>` +
+    `</div></article>`
   );
 }

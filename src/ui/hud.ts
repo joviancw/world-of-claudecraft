@@ -5443,8 +5443,8 @@ export class Hud {
     consumePeek: () => this.peekGuard.consume(),
     ...this.windowFocus('#deeds-window'),
     onWatchChanged: () => this.updateDeedTracker(),
-    onCustomAwardIssued: (title, recipient, reveal) =>
-      this.customAwards.issued(title, recipient, reveal),
+    onCustomAwardIssued: (title, recipient, reveal, multiRecipient) =>
+      this.customAwards.issued(title, recipient, reveal, multiRecipient),
   });
   // Professions window painter (professions_view.ts core + the composed
   // profession_identity_view model + professions_window.ts painter): the

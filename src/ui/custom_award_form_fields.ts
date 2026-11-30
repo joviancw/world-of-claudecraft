@@ -13,6 +13,13 @@ export interface RecipientPicker {
   reset(): void;
 }
 
+export interface RecipientCheckboxPicker {
+  root: HTMLElement;
+  focus(): void;
+  selected(): string[];
+  reset(): void;
+}
+
 function fieldCaption(doc: Document, text: string): HTMLDivElement {
   const lab = doc.createElement('div');
   lab.className = 'custom-award-field-label';
@@ -100,7 +107,12 @@ export function buildRecipientPicker(
   });
 
   wrap.append(
-    labeledInput(doc, 'hudChrome.customAward.templatesRecipientField', select, 'custom-award-recipient-field'),
+    labeledInput(
+      doc,
+      'hudChrome.customAward.templatesRecipientField',
+      select,
+      'custom-award-recipient-field',
+    ),
   );
   wrap.append(manual);
 
@@ -115,6 +127,65 @@ export function buildRecipientPicker(
       select.value = '';
       manual.value = '';
       manual.hidden = true;
+    },
+  };
+}
+
+/** Realm account aliases; pick one or more recipients before sending an award. */
+export function buildRecipientCheckboxPicker(
+  doc: RecipientPickerDoc,
+  aliasLabels: readonly string[],
+): RecipientCheckboxPicker {
+  const wrap = doc.createElement('div');
+  wrap.className = 'custom-award-recipient-picker custom-award-recipient-checklist-wrap';
+
+  const list = doc.createElement('div');
+  list.className = 'custom-award-recipient-checklist';
+  list.setAttribute('role', 'group');
+  list.setAttribute('aria-label', t('hudChrome.customAward.templatesRecipientField'));
+
+  const seen = new Set<string>();
+  const boxes: HTMLInputElement[] = [];
+  for (const label of aliasLabels) {
+    const trimmed = label.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const row = doc.createElement('label');
+    row.className = 'custom-award-recipient-check';
+    const box = doc.createElement('input');
+    box.type = 'checkbox';
+    box.value = trimmed;
+    box.className = 'custom-award-recipient-check-input';
+    const text = doc.createElement('span');
+    text.className = 'custom-award-recipient-check-label';
+    text.textContent = trimmed;
+    row.append(box, text);
+    list.append(row);
+    boxes.push(box);
+  }
+
+  wrap.append(
+    labeledControl(
+      doc,
+      'hudChrome.customAward.templatesRecipientField',
+      list,
+      'custom-award-recipient-field',
+    ),
+  );
+
+  return {
+    root: wrap,
+    focus: () => boxes[0]?.focus(),
+    selected: () =>
+      boxes
+        .filter((b) => b.checked)
+        .map((b) => b.value.trim())
+        .filter(Boolean),
+    reset: () => {
+      for (const b of boxes) b.checked = false;
     },
   };
 }

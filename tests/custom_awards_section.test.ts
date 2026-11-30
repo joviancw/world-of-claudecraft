@@ -109,49 +109,37 @@ describe('CustomAwardsSection painter', () => {
     const { slot } = await mounted(stubSource([evil]).source);
     expect(slot.querySelector('img')).toBeNull();
     expect(slot.querySelector('.deed-custom-award-title')?.textContent).toBe(evil.title);
-    const vis = buttons(slot, 9)[0];
-    expect(vis.getAttribute('aria-label')).toBe(
-      t('hudChrome.customAward.visibilityAria', { title: evil.title }),
-    );
-  });
-
-  it('cycles visibility through the source', async () => {
-    const { source, calls } = stubSource([a(1, 1)]);
-    const { slot } = await mounted(source);
-    buttons(slot, 1)[0].click();
-    await flush();
-    expect(buttons(slot, 1)[0].textContent).toBe(t('hudChrome.customAward.visibilityTitleOnly'));
-    buttons(slot, 1)[0].click();
-    await flush();
-    const row = slot.querySelector('[data-custom-award="1"]');
-    expect(row?.classList.contains('is-hidden')).toBe(true);
-    buttons(slot, 1)[0].click();
-    await flush();
-    expect(calls).toEqual(['visibility:1:title_only', 'visibility:1:secret', 'visibility:1:full']);
+    expect(
+      [...slot.querySelectorAll('button')].some(
+        (b) =>
+          b.getAttribute('aria-label') ===
+          t('hudChrome.customAward.visibilityAria', { title: evil.title }),
+      ),
+    ).toBe(false);
   });
 
   it('rejects only on the second press and drops the row', async () => {
     const { source, calls } = stubSource([a(1, 1), a(2, 2)]);
     const { slot } = await mounted(source);
-    buttons(slot, 1)[1].click();
+    buttons(slot, 1)[0].click();
     await flush();
     expect(calls).toEqual([]);
-    expect(buttons(slot, 1)[1].textContent).toBe(t('hudChrome.customAward.confirmReject'));
-    buttons(slot, 1)[1].click();
+    expect(buttons(slot, 1)[0].textContent).toBe(t('hudChrome.customAward.confirmReject'));
+    buttons(slot, 1)[0].click();
     await flush();
     expect(calls).toEqual(['reject:1']);
     expect(slot.querySelector('[data-custom-award="1"]')).toBeNull();
     expect(slot.querySelector('[data-custom-award="2"]')).not.toBeNull();
   });
 
-  it('keeps the row and reports a failed write', async () => {
+  it('keeps the row and reports a failed reject write', async () => {
     const { source } = stubSource([a(1, 1)], false);
     const { slot } = await mounted(source);
     buttons(slot, 1)[0].click();
     await flush();
-    expect(slot.querySelector('[data-custom-award="1"]')?.classList.contains('is-hidden')).toBe(
-      false,
-    );
+    buttons(slot, 1)[0].click();
+    await flush();
+    expect(slot.querySelector('[data-custom-award="1"]')).not.toBeNull();
     expect(slot.textContent).toContain(t('hudChrome.customAward.actionFailed'));
   });
 
@@ -179,8 +167,9 @@ describe('CustomAwardsSection painter', () => {
     expect(remove.textContent).toBe(t('hudChrome.customAward.removeTitle'));
     remove.click();
     expect(worn).toEqual(['custom:1', null]);
-    const hiddenLabels = buttons(slot, 2).map((b) => b.textContent);
-    expect(hiddenLabels).not.toContain(t('hudChrome.customAward.wearTitle'));
+    const secretTitle = slot.querySelector('[data-custom-award="2"] .deed-custom-award-title');
+    expect(secretTitle?.textContent).toBe('Award 2');
+    expect(buttons(slot, 2)[0].textContent).toBe(t('hudChrome.customAward.wearTitle'));
   });
 
   it('repaints the kept list into a fresh slot after a window rebuild', async () => {

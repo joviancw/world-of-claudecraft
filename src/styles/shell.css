@@ -1575,6 +1575,12 @@
     color: var(--color-text-muted, #b9ac82);
     font-size: 11px;
   }
+  .hs-account-alias {
+    color: var(--color-text-muted, #b9ac82);
+    font-size: 11px;
+    margin-left: 0.35em;
+    font-weight: 500;
+  }
   .hs-lvl,
   .hs-vlvl {
     text-align: center;
@@ -1804,6 +1810,27 @@
     font-size: 13px;
     color: var(--color-text-light);
   }
+  /* Shared busy ring (hud.css defines the spin); shell tunes spacing on marketing pages. */
+  .woc-spinner {
+    display: inline-block;
+    flex: 0 0 auto;
+    width: 11px;
+    height: 11px;
+    margin-right: 6px;
+    vertical-align: -1px;
+    border: 2px solid color-mix(in srgb, var(--color-accent) 30%, transparent);
+    border-top-color: var(--color-accent);
+    border-radius: 50%;
+    animation: woc-spin 0.9s linear infinite;
+  }
+  @keyframes woc-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  body.reduce-motion .woc-spinner {
+    animation: none;
+  }
   .fa-catalog-sound .woc-spinner {
     margin-right: 0;
   }
@@ -1816,6 +1843,26 @@
     gap: 6px;
     margin-top: 8px;
     align-items: center;
+  }
+  #friend-awards-view .fa-authored-actions,
+  .deeds-fa-hub .fa-authored-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+    align-items: center;
+    justify-content: flex-start;
+  }
+  #friend-awards-view .fa-authored-actions [data-fa-template-delete],
+  .deeds-fa-hub .fa-authored-actions [data-fa-template-delete] {
+    margin-left: 0;
+  }
+  .friend-award-detail-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-end;
+    margin-top: 12px;
   }
   .fa-authored-actions .custom-award-issue-sound-wait {
     display: inline-flex;
@@ -1830,6 +1877,29 @@
     gap: 6px;
     width: 100%;
     flex: 1 1 100%;
+  }
+  .custom-award-recipient-checklist {
+    display: grid;
+    gap: 4px;
+    max-height: min(220px, 40vh);
+    overflow-y: auto;
+    padding: 4px 2px;
+  }
+  .custom-award-recipient-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .custom-award-recipient-check-input {
+    flex: 0 0 auto;
+    margin: 0;
+  }
+  .custom-award-recipient-check-label {
+    flex: 1 1 auto;
+    line-height: 1.3;
   }
   .fa-authored-head {
     margin: 0 0 8px;

@@ -10,6 +10,7 @@ import {
 } from './custom_award_inbox_cursor';
 import { customAwardInboxForOwnedCharacter } from './custom_award_inbox_recipient';
 import { registerCustomAwardHomeInboxPoke } from './custom_award_notify_poke';
+import { collapseCustomAwardCelebrationRows } from './custom_award_celebration_batch';
 import { celebrateCustomAwardOnShell } from './custom_award_shell_reveal';
 
 const POLL_MS = 8_000;
@@ -56,7 +57,11 @@ export function startCustomAwardHomeInbox(deps: CustomAwardHomeInboxDeps): () =>
       if (!drained) return;
       if (drained.maxId === since && !firstLook) return;
       writeAccountInboxCursor(user, drained.maxId);
-      for (const row of drained.show) showInboxCelebration(row, ownedCharacterIds);
+      const mine = drained.show.filter((row) =>
+        customAwardInboxForOwnedCharacter(row, ownedCharacterIds),
+      );
+      const merged = collapseCustomAwardCelebrationRows(mine);
+      for (const row of merged) showInboxCelebration(row, ownedCharacterIds);
     } finally {
       running = false;
     }

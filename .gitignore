@@ -155,6 +155,11 @@ docs/music/renders/
 /scripts/gravewyrm_trio.mjs
 /TESTING-TALENTS-2-0.md
 parse-spool/
+/data/friend_award_sounds/
+.claude/
+.agents/
+.codex/
+
 
 # test artifacts: per-pid probe symlinks from tests/sfx_studio_server_security.test.ts
 public/models/sfx-studio-security-*.glb

@@ -6,6 +6,13 @@
 
 import type { CustomAwardInboxRow, CustomAwardIssueReveal } from '../../../world_api/deeds';
 import {
+  armCustomAwardGiverBatchCelebration,
+  celebrationBatchKey,
+  celebrationRecipientIncludes,
+  collapseCustomAwardCelebrationRows,
+  skipDuplicateGiverSpectatorCelebration,
+} from '../../custom_award_celebration_batch';
+import {
   type CustomAwardAnnouncementParts,
   parseCustomAwardSent,
 } from '../../custom_award_log_feedback';
@@ -35,13 +42,20 @@ export interface CustomAwardRevealOpts {
   imagePending?: boolean;
 }
 
+const RECIPIENT_BATCH_DEDUPE_MS = 15_000;
+
 export class CustomAwardCelebrations {
   private suppressSentUntil = 0;
+  private readonly recipientBatchShown = new Map<string, { until: number; earned: boolean }>();
 
   constructor(
     private readonly host: CustomAwardCelebrationsHost,
     private readonly painter: CustomAwardRevealPainter,
   ) {}
+
+  hostSelfName(): string {
+    return this.host.selfName();
+  }
 
   /** True while a Deeds-issued celebration already covers the server's sent line. */
   get suppressingSentLine(): boolean {
@@ -55,12 +69,28 @@ export class CustomAwardCelebrations {
 
   /** Realm-wide unlock (log line from the server). */
   unlocked(parts: CustomAwardAnnouncementParts): void {
-    this.enqueue(parts, { playSound: true });
+    const selfName = this.host.selfName();
+    const isRecipient = celebrationRecipientIncludes(parts.recipient, selfName);
+    this.enqueue(parts, { playSound: true, isRecipient });
+  }
+
+  private skipDuplicateRecipientBatch(row: CustomAwardInboxRow, isRecipient: boolean): boolean {
+    if (!isRecipient) return false;
+    const key = celebrationBatchKey(row);
+    const now = performance.now();
+    const prev = this.recipientBatchShown.get(key);
+    if (prev && now < prev.until && prev.earned) return true;
+    this.recipientBatchShown.set(key, { until: now + RECIPIENT_BATCH_DEDUPE_MS, earned: true });
+    return false;
   }
 
   /** One inbox or realm-activity row. Refreshes Deeds when we are the recipient. */
   row(row: CustomAwardInboxRow): boolean {
-    const isRecipient = row.recipientName === this.host.selfName();
+    if (skipDuplicateGiverSpectatorCelebration(row, this.host.selfName())) return false;
+    const selfName = this.host.selfName();
+    const isRecipient =
+      row.recipientName === selfName || celebrationRecipientIncludes(row.recipientName, selfName);
+    if (this.skipDuplicateRecipientBatch(row, isRecipient)) return false;
     this.enqueue(
       { recipient: row.recipientName, title: row.title, giver: row.giverName },
       {
@@ -83,13 +113,20 @@ export class CustomAwardCelebrations {
 
   /** Awards from the inbox poll while offline or out of chat fan-out range. */
   inboxRows(rows: readonly CustomAwardInboxRow[]): void {
-    for (const row of rows) this.row(row);
+    for (const row of collapseCustomAwardCelebrationRows(rows)) this.row(row);
     if (rows.length > 0) this.host.refreshDeeds();
   }
 
   /** Giver feedback after a Deeds template issue (before the chat line may land). */
-  issued(title: string, recipient: string, reveal?: CustomAwardIssueReveal): void {
-    this.suppressSentUntil = performance.now() + ISSUED_SUPPRESS_MS;
+  issued(
+    title: string,
+    recipient: string,
+    reveal?: CustomAwardIssueReveal,
+    multiRecipient?: boolean,
+  ): void {
+    if (multiRecipient) armCustomAwardGiverBatchCelebration(title, this.host.selfName());
+    this.suppressSentUntil =
+      performance.now() + (multiRecipient ? ISSUED_SUPPRESS_MS * 3 : ISSUED_SUPPRESS_MS);
     this.enqueue(
       { recipient, title, giver: this.host.selfName() },
       {
@@ -126,7 +163,10 @@ export class CustomAwardCelebrations {
   }
 
   private enqueue(parts: CustomAwardAnnouncementParts, opts?: CustomAwardRevealOpts): void {
-    const isRecipient = opts?.isRecipient ?? parts.recipient === this.host.selfName();
+    const selfName = this.host.selfName();
+    const isRecipient =
+      opts?.isRecipient ??
+      (parts.recipient === selfName || celebrationRecipientIncludes(parts.recipient, selfName));
     this.painter.enqueue({
       recipient: parts.recipient,
       title: parts.title,

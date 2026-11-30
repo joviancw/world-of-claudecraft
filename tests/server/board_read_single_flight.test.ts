@@ -154,6 +154,7 @@ function xpRows(tag: string): LifetimeXpLeaderRow[] {
       prestigeRank: 0,
       activeTitle: null,
       guild: null,
+      accountAlias: `${tag}-hero`,
     },
   ];
 }

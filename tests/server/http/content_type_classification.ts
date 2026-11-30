@@ -86,6 +86,7 @@ export const API_CONTENT_TYPE: Readonly<Record<string, ContentTypeClass>> = {
   '/api/leaderboard': PROBLEM_JSON,
   '/api/releases': PROBLEM_JSON,
   '/api/account': PROBLEM_JSON,
+  '/api/account/alias': PROBLEM_JSON,
   '/api/account/password': PROBLEM_JSON,
   '/api/account/password/set-initial': PROBLEM_JSON,
   '/api/account/password/forgot': PROBLEM_JSON,

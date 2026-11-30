@@ -39,22 +39,20 @@ function expectView(name: string) {
 }
 describe('website view navigation', () => {
   it.each(['news', 'highscores', 'friend-awards', 'download', 'account'])(
-    'returns to Play from %s',
+    'returns to Play from %s on the first navigation',
     (name) => {
-    const navigate = createWebsiteViewNavigation(vi.fn());
-    navigate(`#${name}-view`);
-    vi.runAllTimers();
-    expectView(name);
-    navigate('#hero-view');
-    navigate('#hero-view');
-    vi.runAllTimers();
-    expectView('hero');
-  });
-  it('keeps Play visible when clicked before the outgoing transition finishes', () => {
+      const navigate = createWebsiteViewNavigation(vi.fn());
+      navigate(`#${name}-view`);
+      vi.runAllTimers();
+      expectView(name);
+      navigate('#hero-view');
+      expectView('hero');
+    },
+  );
+  it('shows Play immediately when leaving another page mid-transition', () => {
     const navigate = createWebsiteViewNavigation(vi.fn());
     navigate('#news-view');
     navigate('#hero-view');
-    vi.runAllTimers();
     expectView('hero');
   });
   it('honors the last destination during rapid navigation', () => {
@@ -78,17 +76,20 @@ describe('website view navigation', () => {
 describe('website character preview handoff', () => {
   it.each(['charselect-panel', 'charcreate-panel', 'offline-select'])(
     'restores the visible %s preview after returning from News',
-    (id) => {
+    async (id) => {
+      vi.useRealTimers();
       document
         .getElementById('hero-view')
         ?.insertAdjacentHTML('beforeend', `<div id="${id}"></div>`);
       const preview = vi.fn();
       const navigate = createWebsiteViewNavigation(preview);
       navigate('#news-view');
-      vi.runAllTimers();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
       expect(preview).not.toHaveBeenCalled();
       navigate('#hero-view');
-      vi.runAllTimers();
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      );
       expect(preview).toHaveBeenCalledExactlyOnceWith(`#${id}`);
     },
   );

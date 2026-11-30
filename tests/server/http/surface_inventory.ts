@@ -494,6 +494,16 @@ export const SURFACE_INVENTORY: readonly SurfaceRoute[] = [
   {
     dispatcher: DISPATCH.mainApi,
     method: 'POST',
+    path: '/api/account/alias',
+    handler: 'server/account.ts aliasHandler (registry RouteDef)',
+    contentType: PROBLEM_JSON,
+    authScope: AUTH_SCOPE.full,
+    limiter: null,
+    requireOwnedExpected: null,
+  },
+  {
+    dispatcher: DISPATCH.mainApi,
+    method: 'POST',
     path: '/api/account/password',
     handler: 'handleApi arm: /api/account/password',
     contentType: PROBLEM_JSON,

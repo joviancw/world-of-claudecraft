@@ -8,6 +8,9 @@
 export interface AccountPortalState {
   loggedIn: boolean;
   username: string;
+  /** Stored custom alias; empty when defaulting to the login name. */
+  alias: string;
+  displayAlias: string;
   email: string;
   /** ISO timestamp of account creation, or '' when unknown. */
   createdAt: string;
@@ -20,6 +23,7 @@ export interface AccountPortalModel {
   loggedIn: boolean;
   header: {
     username: string;
+    displayAlias: string;
     /** Empty string when createdAt is unknown/unparseable. */
     memberSinceIso: string;
     /** Account-wide character count, surfaced in the Characters card. */
@@ -28,6 +32,7 @@ export interface AccountPortalModel {
   /** Which portal sections are available, in display order. */
   sections: AccountPortalSection[];
   email: string;
+  alias: string;
 }
 
 export type AccountPortalSection = 'settings' | 'wallet' | 'characters' | 'companion' | 'logout';
@@ -50,11 +55,13 @@ export function accountPortalModel(state: AccountPortalState): AccountPortalMode
     loggedIn: state.loggedIn,
     header: {
       username: state.username,
+      displayAlias: state.displayAlias,
       memberSinceIso: normalizeIso(state.createdAt),
       characterCount: state.characterCount,
     },
     sections: state.loggedIn ? [...SECTION_ORDER] : [],
     email: state.email,
+    alias: state.alias,
   };
 }
 

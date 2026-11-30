@@ -37,6 +37,14 @@ export interface FriendAwardCatalogDetail {
 
 export type FriendAwardDetailPayload = FriendAwardHallDetail | FriendAwardCatalogDetail;
 
+/** Optional My creations actions when the detail is one of your templates. */
+export interface FriendAwardDetailDialogOptions {
+  templateDelete?: {
+    grantsUsed: number;
+    onDelete: () => Promise<boolean>;
+  };
+}
+
 const BACKDROP_CLASS = 'friend-award-detail-backdrop';
 
 let open = false;
@@ -57,6 +65,7 @@ function row(doc: Document, labelKey: Parameters<typeof t>[0], value: string): H
 export function openFriendAwardDetailDialog(
   payload: FriendAwardDetailPayload,
   soundBase = '',
+  options?: FriendAwardDetailDialogOptions,
 ): void {
   if (open) closeFriendAwardDetailDialog();
   previewFriendAwardAlertSound(payload.alertSoundUrl, soundBase);
@@ -141,9 +150,61 @@ export function openFriendAwardDetailDialog(
     { once: true },
   );
 
+  const actions = doc.createElement('div');
+  actions.className = 'friend-award-detail-actions';
+  const tplDelete = options?.templateDelete;
+  if (tplDelete) {
+    let confirming = false;
+    const delBtn = doc.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn btn-danger';
+    delBtn.dataset.faTemplateDelete = '1';
+    const syncDeleteLabel = (): void => {
+      if (tplDelete.grantsUsed > 0) {
+        delBtn.disabled = true;
+        delBtn.textContent = t('hudChrome.customAward.templatesDelete');
+        delBtn.title = t('hudChrome.customAward.templatesDeleteLocked');
+        return;
+      }
+      delBtn.disabled = false;
+      delBtn.textContent = t(
+        confirming
+          ? 'hudChrome.customAward.templatesConfirmDelete'
+          : 'hudChrome.customAward.templatesDelete',
+      );
+      delBtn.setAttribute(
+        'aria-label',
+        t(
+          confirming
+            ? 'hudChrome.customAward.templatesConfirmDeleteAria'
+            : 'hudChrome.customAward.templatesDeleteAria',
+          { title: payload.title },
+        ),
+      );
+    };
+    syncDeleteLabel();
+    delBtn.addEventListener('click', () => {
+      if (tplDelete.grantsUsed > 0) return;
+      if (!confirming) {
+        confirming = true;
+        syncDeleteLabel();
+        return;
+      }
+      void tplDelete.onDelete().then((ok) => {
+        if (ok) onClose();
+        else {
+          confirming = false;
+          syncDeleteLabel();
+        }
+      });
+    });
+    actions.append(delBtn);
+  }
+  actions.append(closeBtn);
+
   const art = createFriendAwardArt(doc, payload, 'detail', soundBase);
-  if (art) card.append(title, art, body, closeBtn);
-  else card.append(title, body, closeBtn);
+  if (art) card.append(title, art, body, actions);
+  else card.append(title, body, actions);
   backdrop.append(card);
   doc.body.append(backdrop);
   open = true;

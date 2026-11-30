@@ -294,6 +294,7 @@ describe('registry completeness: migrated baseline (public reads + auth + charac
     { method: 'DELETE', path: '/api/characters/:id' },
     // The account portal (server/account.ts).
     { method: 'GET', path: '/api/account' },
+    { method: 'POST', path: '/api/account/alias' },
     { method: 'POST', path: '/api/account/password' },
     { method: 'POST', path: '/api/account/password/set-initial' },
     { method: 'POST', path: '/api/account/logout' },

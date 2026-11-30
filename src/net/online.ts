@@ -645,6 +645,10 @@ export class Api {
     return this.get('/api/account');
   }
 
+  async setAccountAlias(alias: string): Promise<{ alias: string | null; displayAlias: string }> {
+    return this.post('/api/account/alias', { alias });
+  }
+
   async changePassword(current: string, next: string): Promise<void> {
     await this.post('/api/account/password', { current, next });
   }

@@ -6,6 +6,10 @@ import { drainFeedSince } from './custom_award_catchup_core';
 import { hasInboxCursor, readInboxCursor, writeInboxCursor } from './custom_award_inbox_cursor';
 import { customAwardInboxForOwnedCharacter } from './custom_award_inbox_recipient';
 import { registerCustomAwardRealmActivityPoke } from './custom_award_notify_poke';
+import {
+  collapseCustomAwardCelebrationRows,
+  skipDuplicateGiverSpectatorCelebration,
+} from './custom_award_celebration_batch';
 import { celebrateCustomAwardOnShell } from './custom_award_shell_reveal';
 import type { Hud } from './hud';
 
@@ -48,20 +52,24 @@ export function startCustomAwardRealmActivity(deps: CustomAwardRealmActivityDeps
       const since = readInboxCursor(key);
       const inWorld = document.body.classList.contains('game-active');
       const hud = deps.hud();
-      const ownedCharacterIds = inWorld ? [] : await deps.ownedCharacterIds();
+      const ownedCharacterIds = await deps.ownedCharacterIds();
       // Other players' awards from before this browser ever looked are history, not news:
       // a fresh browser only learns where the feed is now. Otherwise show the newest few.
+      // Grants to your characters are celebrated from the account inbox poll, not here.
       const firstLook = !hasInboxCursor(key);
       const drained = await drainFeedSince(
         (cursor) => fetchCustomAwardActivity(token, deps.base(), cursor),
         since,
         {
           accept: (row) =>
-            !firstLook && (inWorld || !customAwardInboxForOwnedCharacter(row, ownedCharacterIds)),
+            !firstLook && !customAwardInboxForOwnedCharacter(row, ownedCharacterIds),
         },
       );
       if (!drained) return;
-      for (const row of drained.show) {
+      const selfName = inWorld && hud ? hud.customAwards.hostSelfName() : '';
+      const show = collapseCustomAwardCelebrationRows(drained.show);
+      for (const row of show) {
+        if (skipDuplicateGiverSpectatorCelebration(row, selfName)) continue;
         if (inWorld && hud) hud.customAwards.realmActivity(row);
         else celebrateCustomAwardOnShell(row, { isRecipient: false });
       }

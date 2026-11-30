@@ -103,6 +103,10 @@ export const API_ERROR_KEYS = {
   'email.invalid': 'apiError.email.invalid',
   'email.unchanged': 'apiError.email.unchanged',
 
+  'account.alias_invalid': 'apiError.account.alias_invalid',
+  'account.alias_not_allowed': 'apiError.account.alias_not_allowed',
+  'account.alias_taken': 'apiError.account.alias_taken',
+
   // two_factor: two-factor setup and verification state.
   'two_factor.code_invalid': 'apiError.two_factor.code_invalid',
   'two_factor.setup_required': 'apiError.two_factor.setup_required',

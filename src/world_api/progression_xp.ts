@@ -29,6 +29,8 @@ export interface GuildBoardOfficer {
 export interface LeaderboardEntry {
   rank: number;
   name: string;
+  /** Public account alias (custom alias or login name). */
+  accountAlias?: string;
   cls: PlayerClass;
   level: number;
   virtualLevel: number;

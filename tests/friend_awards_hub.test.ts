@@ -54,16 +54,24 @@ const template = (id: number, title: string): CustomAwardTemplateView =>
 
 function stubSources() {
   const issued: Array<[number, string]> = [];
+  const issuedMany: Array<[number, readonly string[]]> = [];
   const templates: CustomAwardTemplatesSource = {
     list: async () => [template(7, 'Brave')],
     create: async () => 'ok',
     patch: async () => 'ok',
-    delete: async () => true,
+    delete: async () => 'ok',
     issue: async (id: number, name: string) => {
       issued.push([id, name]);
       return { outcome: 'ok' };
     },
-    listRecipientNames: async () => ['Mira'],
+    issueMany: async (id: number, names: readonly string[]) => {
+      issuedMany.push([id, names]);
+      return {
+        issued: names.map((recipientName) => ({ recipientName })),
+        failed: [],
+      };
+    },
+    listRecipientNames: async () => ['Mira', 'Pax'],
     catalog: async () => [entry(1, 'Hero', { recipients: ['Mira'] }), entry(2, 'Sage')],
   } as unknown as CustomAwardTemplatesSource;
   const awards = {
@@ -80,11 +88,11 @@ function stubSources() {
       } as CustomAwardInboxRow,
     ],
   } as unknown as CustomAwardsSource;
-  return { templates, awards, issued };
+  return { templates, awards, issued, issuedMany };
 }
 
 function mount(hostOver: Partial<FriendAwardsHubHost> = {}) {
-  const { templates, awards, issued } = stubSources();
+  const { templates, awards, issued, issuedMany } = stubSources();
   const onIssued = vi.fn();
   const host: FriendAwardsHubHost = {
     soundBase: '',
@@ -99,7 +107,7 @@ function mount(hostOver: Partial<FriendAwardsHubHost> = {}) {
   document.body.append(root);
   const hub = new FriendAwardsHub(root, host);
   const panel = (tab: string) => root.querySelector<HTMLElement>(`[data-fa-panel="${tab}"]`)!;
-  return { root, hub, panel, onIssued, issued };
+  return { root, hub, panel, onIssued, issued, issuedMany };
 }
 
 describe('friend awards hub shell', () => {
@@ -265,25 +273,63 @@ describe('friend awards hub tabs', () => {
     hub.dispose();
   });
 
+  it('website shell mount finds tabs under .fa-panel like index.html', async () => {
+    const { templates, awards } = stubSources();
+    const host: FriendAwardsHubHost = {
+      soundBase: '',
+      signedIn: () => true,
+      session: async () => ({ templates, awards, giverName: 'Giver' }),
+      catalog: () => templates.catalog(),
+      onIssued: () => {},
+    };
+    const section = document.createElement('section');
+    section.id = 'friend-awards-view';
+    section.innerHTML =
+      '<div class="parchment-panel fa-panel">' +
+      '<motion class="fa-hub-tabs"><button type="button" data-fa-tab="authored"></button></div>' +
+      '<div data-fa-panel="authored"></div></div>';
+    // fix typo motion -> div
+    section.innerHTML =
+      '<div class="parchment-panel fa-panel">' +
+      '<div class="fa-hub-tabs"><button type="button" data-fa-tab="authored"></button></div>' +
+      '<div data-fa-panel="authored"></div></div>';
+    document.body.append(section);
+    const hub = new FriendAwardsHub(
+      section.querySelector('.fa-panel') as HTMLElement,
+      host,
+    );
+    hub.show('authored');
+    await flush();
+    expect(section.querySelector('[data-fa-action="delete"]')).not.toBeNull();
+    hub.dispose();
+    section.remove();
+  });
+
   it('my creations lists templates and issues through the host', async () => {
-    const { hub, panel, onIssued, issued } = mount();
+    const { hub, panel, onIssued, issuedMany } = mount();
     hub.show('authored');
     await flush();
     const card = panel('authored').querySelector('[data-template-id="7"]');
     expect(card).not.toBeNull();
+    expect(card?.querySelector('[data-fa-action="delete"]')).not.toBeNull();
     const buttons = [...(card?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
     buttons[0].click();
     await flush();
-    const select = card?.querySelector<HTMLSelectElement>('.fa-issue-panel select');
-    expect(select).not.toBeNull();
-    select!.value = 'Mira';
-    select!.dispatchEvent(new Event('change', { bubbles: true }));
+    const checks = card?.querySelectorAll<HTMLInputElement>(
+      '.fa-issue-panel input[type=checkbox]',
+    );
+    expect(checks?.length).toBeGreaterThan(0);
+    checks![0].checked = true;
+    checks![1].checked = true;
     const send = card?.querySelectorAll<HTMLButtonElement>('.fa-issue-panel button');
     send?.[send.length - 1].click();
     await flush();
-    expect(issued).toEqual([[7, 'Mira']]);
+    expect(issuedMany).toEqual([[7, ['Mira', 'Pax']]]);
     expect(onIssued).toHaveBeenCalledTimes(1);
-    expect(onIssued.mock.calls[0][0]).toMatchObject({ recipientName: 'Mira', title: 'Brave' });
+    expect(onIssued.mock.calls[0][0]).toMatchObject({
+      recipientNames: ['Mira', 'Pax'],
+      title: 'Brave',
+    });
     hub.dispose();
   });
 
@@ -321,7 +367,7 @@ describe('in-game host', () => {
     expect((await host.session())?.giverName).toBe('Hero');
     expect((await host.catalog())?.length).toBe(2);
     host.onIssued({ recipientName: 'Mira', title: 'Brave', description: '', giverName: 'Hero' });
-    expect(onIssued).toHaveBeenCalledWith('Brave', 'Mira', undefined);
+    expect(onIssued).toHaveBeenCalledWith('Brave', 'Mira', undefined, false);
   });
 
   it('carries the My sounds source the world exposes, read at paint time', () => {

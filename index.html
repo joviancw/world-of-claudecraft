@@ -1776,6 +1776,17 @@
                 <button type="submit" class="btn btn-primary" data-i18n="hudChrome.account.setPasswordSubmit">Set Password</button>
               </form>
 
+              <form id="account-alias-form" class="account-form" novalidate>
+                <div class="auth-field">
+                  <label for="account-alias" class="auth-label" data-i18n="hudChrome.account.aliasLabel">Account alias</label>
+                  <input id="account-alias" type="text" maxlength="32" autocomplete="nickname" />
+                  <p id="account-alias-effective" class="account-hint" aria-live="polite"></p>
+                  <p class="account-hint" data-i18n="hudChrome.account.aliasHint">Shown on high scores and friend awards. Leave blank to use your login name.</p>
+                </div>
+                <div id="account-alias-msg" class="auth-field-msg" aria-live="polite"></div>
+                <button type="submit" class="btn btn-secondary" data-i18n="hudChrome.account.aliasSave">Save alias</button>
+              </form>
+
               <div class="account-form">
                 <div class="auth-field">
                   <label for="account-email" class="auth-label" data-i18n="hudChrome.account.emailLabel">Email (optional)</label>

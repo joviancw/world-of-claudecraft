@@ -153,6 +153,7 @@ export interface DeedsWindowDeps extends PainterHostPresentation {
     title: string,
     recipient: string,
     reveal?: import('../world_api/deeds').CustomAwardIssueReveal,
+    multiRecipient?: boolean,
   ): void;
 }
 
@@ -405,8 +406,8 @@ export class DeedsWindow {
       root,
       gameFriendAwardsHost({
         world: () => this.deps.world(),
-        onIssued: (title, recipient, reveal) => {
-          this.deps.onCustomAwardIssued?.(title, recipient, reveal);
+        onIssued: (title, recipient, reveal, multiRecipient) => {
+          this.deps.onCustomAwardIssued?.(title, recipient, reveal, multiRecipient);
         },
       }),
     );
@@ -430,7 +431,14 @@ export class DeedsWindow {
       return;
     }
     const { root, hub } = this.ensureFriendAwardsHub();
+    const wasDetached = !root.isConnected;
     slot.append(root);
+    if (wasDetached) {
+      // A deeds repaint can orphan the hub (innerHTML wipe). Polls and in-place
+      // patches target nodes under the hub: repaint the active tab when we
+      // reattach so clip and art status keep updating without leaving My creations.
+      hub.reload();
+    }
     if (this.friendAwardsLive) return;
     this.friendAwardsLive = true;
     hub.reload();

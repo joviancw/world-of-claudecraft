@@ -79,6 +79,9 @@ export const apiErrorStrings = {
     username_not_allowed: 'That username is not allowed.',
     // reuses errors.api.usernameTaken
     username_taken: 'That username is already taken.',
+    alias_invalid: 'Choose a valid alias (letters, numbers, and underscores).',
+    alias_not_allowed: 'That alias is not allowed.',
+    alias_taken: 'That alias is already taken.',
     // reuses hudChrome.account.errUsernameMatch
     username_mismatch: 'That username does not match your account.',
     // reuses errors.api.passwordMin

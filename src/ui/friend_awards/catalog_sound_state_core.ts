@@ -1,7 +1,8 @@
 // Pure view model for the alert-clip state of catalog cards: which entries are
 // still picking, the badge markup, and which entries settled between two reads.
 
-import type { CustomAwardCatalogEntry } from '../../world_api/deeds';
+import type { CustomAwardCatalogEntry, CustomAwardTemplateView } from '../../world_api/deeds';
+import { isFriendAwardSoundPickPending } from '../custom_award_sound_pick_status';
 import { esc } from '../esc';
 import { t } from '../i18n';
 
@@ -18,6 +19,11 @@ export function pendingCatalogSoundIds(entries: readonly CustomAwardCatalogEntry
 }
 
 /** The badge line under a card: a spinner while picking, a plain note once playable. */
+export function templateSoundBadgeHtml(row: Pick<CustomAwardTemplateView, 'alertSoundStatus'>): string {
+  if (!isFriendAwardSoundPickPending(row.alertSoundStatus)) return '';
+  return catalogSoundBadgeHtml('pending');
+}
+
 export function catalogSoundBadgeHtml(state: CatalogSoundBadge): string {
   if (state === 'pending') {
     return (

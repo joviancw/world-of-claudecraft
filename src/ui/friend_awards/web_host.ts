@@ -15,6 +15,7 @@ import {
   pokeCustomAwardHomeInbox,
   pokeCustomAwardRealmActivity,
 } from '../custom_award_notify_poke';
+import { armCustomAwardGiverBatchCelebration } from '../custom_award_celebration_batch';
 import { celebrateCustomAwardOnShell } from '../custom_award_shell_reveal';
 import type { FriendAwardsHubHost, FriendAwardsSession } from './host';
 
@@ -42,6 +43,9 @@ export function webFriendAwardsHost(api: Api): FriendAwardsHubHost {
     },
     catalog: () => fetchCustomAwardCatalog(api.base, 50, 0),
     onIssued(info) {
+      if ((info.recipientNames?.length ?? 0) > 1) {
+        armCustomAwardGiverBatchCelebration(info.title, info.giverName);
+      }
       celebrateCustomAwardOnShell(
         {
           recipientName: info.recipientName,

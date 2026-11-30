@@ -1,6 +1,7 @@
-// Realm character names for the custom-award issue picker (everyone but the giver).
+// Realm account labels for the custom-award issue picker (everyone but the giver).
 
 import type { Pool } from 'pg';
+import { listRealmAccountAliasLabels } from './account_alias_db';
 
 export const LIST_CUSTOM_AWARD_RECIPIENT_NAMES_SQL = `
 SELECT c.name
@@ -19,11 +20,16 @@ LIMIT 500`;
 
 export async function listCustomAwardRecipientNames(
   pool: Pool,
-  _realm: string,
+  realm: string,
   giverCharacterId: number,
 ): Promise<string[]> {
-  const { rows } = await pool.query(LIST_CUSTOM_AWARD_RECIPIENT_NAMES_SQL, [giverCharacterId]);
-  return rows.map((r) => String(r.name));
+  const { rows } = await pool.query(
+    'SELECT account_id FROM characters WHERE id = $1',
+    [giverCharacterId],
+  );
+  const accountId = rows[0]?.account_id;
+  if (accountId === undefined) return [];
+  return listRealmAccountAliasLabels(pool, realm, Number(accountId));
 }
 
 export async function listCustomAwardRecipientNamesForAccount(
@@ -31,9 +37,5 @@ export async function listCustomAwardRecipientNamesForAccount(
   realm: string,
   giverAccountId: number,
 ): Promise<string[]> {
-  const { rows } = await pool.query(LIST_CUSTOM_AWARD_RECIPIENT_NAMES_FOR_ACCOUNT_SQL, [
-    realm,
-    giverAccountId,
-  ]);
-  return rows.map((r) => String(r.name));
+  return listRealmAccountAliasLabels(pool, realm, giverAccountId);
 }

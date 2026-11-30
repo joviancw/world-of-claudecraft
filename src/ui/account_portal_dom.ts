@@ -96,4 +96,12 @@ export function paintAccountPortal(
     count: formatNumber(model.header.characterCount),
   });
   if (!preserveEmailInput) ($('#account-email') as HTMLInputElement).value = model.email;
+  const aliasInput = document.getElementById('account-alias') as HTMLInputElement | null;
+  if (aliasInput && !preserveEmailInput) aliasInput.value = model.alias;
+  const aliasEffective = document.getElementById('account-alias-effective');
+  if (aliasEffective) {
+    aliasEffective.textContent = t('hudChrome.account.aliasEffective', {
+      name: model.header.displayAlias,
+    });
+  }
 }

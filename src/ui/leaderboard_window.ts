@@ -80,6 +80,7 @@ import {
   WORLD_QUEST_RANKINGS_ROOT_ID,
   WorldQuestLeaderboardWindow,
 } from './world_quest_leaderboard_window';
+import { accountAliasBesideNameHtml } from './account_alias_badge';
 import { formatFriendAwardsLeaderboardCell } from './friend_awards_leaderboard_cell';
 import { formatXp } from './xp_bar';
 
@@ -968,7 +969,7 @@ export class LeaderboardWindow {
         : '';
     return (
       `<div class="${this.playersRowClass(friendAwardsCol)}${r.me ? ' lb-mine' : ''}"><span class="lb-rank">${formatNumber(r.rank, { maximumFractionDigits: 0 })}</span>` +
-      `<span class="lb-name"${title}>${star}${esc(r.name)}${guildTagHtml(r.guild, 'lb-guild')}${you}</span>` +
+      `<span class="lb-name"${title}>${star}${accountAliasBesideNameHtml(r.name, r.accountAlias, r.rank)}${guildTagHtml(r.guild, 'lb-guild')}${you}</span>` +
       `<span class="lb-lvl">${formatNumber(r.level, { maximumFractionDigits: 0 })}</span><span class="lb-vlvl">${formatNumber(r.virtualLevel, { maximumFractionDigits: 0 })}</span>` +
       `<span class="lb-xp">${formatXp(r.lifetimeXp)}</span>` +
       `<span class="lb-deed-title">${esc(deedTitle)}</span>` +

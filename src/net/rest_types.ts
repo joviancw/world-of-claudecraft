@@ -31,6 +31,10 @@ export interface ReleaseEntry {
 
 export interface AccountInfo {
   username: string;
+  /** Custom alias when set; null when using the login name. */
+  alias: string | null;
+  /** Effective public label (alias or username). */
+  displayAlias: string;
   email: string;
   // True when the account has no recovery email yet (mandatory-email capture).
   emailMissing?: boolean;

@@ -14,7 +14,12 @@ export function gameHasFriendAwards(world: IWorld): boolean {
 export interface GameFriendAwardsHostDeps {
   world(): IWorld;
   /** The Hud celebration + refresh for an issued award. */
-  onIssued(title: string, recipient: string, reveal?: CustomAwardIssueReveal): void;
+  onIssued(
+    title: string,
+    recipient: string,
+    reveal?: CustomAwardIssueReveal,
+    multiRecipient?: boolean,
+  ): void;
 }
 
 export function gameFriendAwardsHost(deps: GameFriendAwardsHostDeps): FriendAwardsHubHost {
@@ -31,7 +36,13 @@ export function gameFriendAwardsHost(deps: GameFriendAwardsHostDeps): FriendAwar
     signedIn: () => session() !== null,
     session: async () => session(),
     catalog: async () => (await deps.world().customAwardTemplates?.catalog()) ?? null,
-    onIssued: (info) => deps.onIssued(info.title, info.recipientName, info.reveal),
+    onIssued: (info) =>
+      deps.onIssued(
+        info.title,
+        info.recipientName,
+        info.reveal,
+        (info.recipientNames?.length ?? 0) > 1,
+      ),
     // The same My sounds source the website uses (online only), read at paint time.
     get userSounds() {
       return deps.world().userSounds ?? undefined;

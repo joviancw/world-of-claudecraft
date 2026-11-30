@@ -96,6 +96,7 @@
     "bot": "npm run build:bot && node dist-bot/bot.cjs",
     "realms": "npm run build:server && node scripts/dev-realms.mjs",
     "admin:grant": "node scripts/grant_admin.mjs",
+    "admin:revoke-award": "tsx scripts/revoke_custom_award.ts",
     "voices:gen": "node scripts/gen_npc_voices.mjs",
     "voices:lines": "node scripts/gen_npc_lines.mjs",
     "sfx:gen": "node scripts/gen_sfx.mjs",

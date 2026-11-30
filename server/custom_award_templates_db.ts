@@ -14,6 +14,10 @@ import {
   inTransaction,
 } from './award_image_requests_db';
 import {
+  type CustomAwardTemplateDeleteOutcome,
+  deleteUnusedCustomAwardTemplate,
+} from './custom_award_template_delete';
+import {
   type FriendAwardImageFields,
   friendAwardImageFields,
   templateImageColumnsSql,
@@ -316,7 +320,7 @@ export interface CustomAwardTemplatesStore {
       description?: string;
     },
   ): Promise<CustomAwardTemplatePatchResult>;
-  delete(ownerAccountId: number, templateId: number): Promise<boolean>;
+  delete(ownerAccountId: number, templateId: number): Promise<CustomAwardTemplateDeleteOutcome>;
   get(ownerAccountId: number, templateId: number): Promise<CustomAwardTemplateRecord | null>;
 }
 
@@ -433,7 +437,13 @@ export function customAwardTemplatesStore(
             const { rows } = await client.query(INSERT_CUSTOM_AWARD_TEMPLATE_SQL, params);
             if (!rows[0]) return null;
             const templateId = Number(rows[0].id);
-            await enqueueAwardImageRequest(client, { realm, templateId, requestId, title, description });
+            await enqueueAwardImageRequest(client, {
+              realm,
+              templateId,
+              requestId,
+              title,
+              description,
+            });
             return templateId;
           })
         : await getPool()
@@ -509,11 +519,7 @@ export function customAwardTemplatesStore(
       return 'ok';
     },
     async delete(ownerAccountId, templateId) {
-      const res = await getPool().query(DELETE_CUSTOM_AWARD_TEMPLATE_SQL, [
-        templateId,
-        ownerAccountId,
-      ]);
-      return (res.rowCount ?? 0) > 0;
+      return deleteUnusedCustomAwardTemplate(getPool, ownerAccountId, templateId);
     },
     async get(ownerAccountId, templateId) {
       const { rows } = await getPool().query(GET_CUSTOM_AWARD_TEMPLATE_SQL, [

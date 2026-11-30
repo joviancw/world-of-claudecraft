@@ -103,6 +103,15 @@ describe('highscore_board: the row/head shape the stylesheet depends on', () => 
     expect(highscoreRowHtml(entry())).toContain(`title="${classDisplayName('warrior')}"`);
   });
 
+  it('shows the account alias beside the top three character names', () => {
+    const html = highscoreRowHtml(entry({ rank: 2, accountAlias: 'AcctLabel' }));
+    expect(html).toContain('hs-account-alias');
+    expect(html).toContain('AcctLabel');
+    expect(highscoreRowHtml(entry({ rank: 10, accountAlias: 'AcctLabel' }))).not.toContain(
+      'hs-account-alias',
+    );
+  });
+
   it('omits the class title for an unknown class id rather than inventing one', () => {
     const html = highscoreRowHtml(entry({ cls: 'not_a_class' as never }));
     expect(html).toContain('<span class="hs-name">');

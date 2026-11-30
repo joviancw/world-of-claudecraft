@@ -5,10 +5,6 @@ export function createWebsiteViewNavigation(onPlayPanel: (panel: string) => void
   return (targetId: string): void => {
     const toView = $(targetId);
     if (!toView) return;
-    if (pendingTransition !== null) {
-      window.clearTimeout(pendingTransition);
-      pendingTransition = null;
-    }
     const views = [
       '#hero-view',
       '#highscores-view',
@@ -17,6 +13,16 @@ export function createWebsiteViewNavigation(onPlayPanel: (panel: string) => void
       '#download-view',
       '#account-view',
     ];
+    if (pendingTransition !== null) {
+      window.clearTimeout(pendingTransition);
+      pendingTransition = null;
+      // A cancelled fade can leave the outgoing view at opacity 0 while still "visible".
+      for (const id of views) {
+        const el = $(id);
+        el?.style.removeProperty('opacity');
+        el?.style.removeProperty('transform');
+      }
+    }
     const currentViewId = views.find((id) => {
       const el = $(id);
       return el && !el.hasAttribute('hidden');
@@ -41,6 +47,9 @@ export function createWebsiteViewNavigation(onPlayPanel: (panel: string) => void
     const fromView = currentViewId ? $(currentViewId) : null;
 
     const isReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // Play is functional: character select and the 3D preview mount with #hero-view,
+    // not after the public-page cross-fade.
+    const instantSwitch = isReducedMotion || targetId === '#hero-view';
 
     const performSwitch = () => {
       views.forEach((id) => {
@@ -67,12 +76,16 @@ export function createWebsiteViewNavigation(onPlayPanel: (panel: string) => void
           },
         );
         if (activePlayPanel) {
-          onPlayPanel(activePlayPanel);
+          // #hero-view was display:none while another tab was open; size the stage
+          // after layout, or the roster preview stays a blank canvas.
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => onPlayPanel(activePlayPanel));
+          });
         }
       }
     };
 
-    if (isReducedMotion || !fromView || currentViewId === targetId) {
+    if (instantSwitch || !fromView || currentViewId === targetId) {
       performSwitch();
       return;
     }

@@ -17,8 +17,10 @@ import {
   CUSTOM_AWARD_NOTICES,
   type CustomAwardCommand,
   customAwardAnnouncement,
+  customAwardAnnouncementMany,
   customAwardDailyCap,
   customAwardSent,
+  customAwardSentMany,
   draftCustomAward,
   parseCustomAwardCommand,
 } from './custom_award_command';
@@ -57,6 +59,11 @@ export interface CustomAwardBroadcast<S> {
 
 /** A recipient changed what they own (a new award). */
 export type CustomAwardListener = (recipientCharacterId: number) => void;
+
+export interface CustomAwardFinishGrantOptions {
+  /** Skip giver "sent" feedback and realm announcement (batch UI notifies once). */
+  quiet?: boolean;
+}
 
 function logPayload(text: string, color: string): string {
   return JSON.stringify({ t: 'events', list: [{ type: 'log', text, color }] });
@@ -147,6 +154,7 @@ export class CustomAwards<S extends CustomAwardSession> {
     description: string,
     laneKey: string,
     templateId?: number,
+    opts?: CustomAwardFinishGrantOptions,
   ): Promise<CustomAwardGrantResult | 'busy' | 'disabled'> {
     const rules = this.rules();
     if (!rules) return 'disabled';
@@ -202,14 +210,16 @@ export class CustomAwards<S extends CustomAwardSession> {
         },
         'custom award granted',
       );
-      this.deliverLog(session, customAwardSent(title, result.recipientName), NOTICE_COLOR);
-      this.announce(
-        { characterId: result.recipientCharacterId },
-        customAwardAnnouncement(result.recipientName, title, session.name),
-        true,
-      );
+      if (!opts?.quiet) {
+        this.deliverLog(session, customAwardSent(title, result.recipientName), NOTICE_COLOR);
+        this.announce(
+          { characterId: result.recipientCharacterId },
+          customAwardAnnouncement(result.recipientName, title, session.name),
+          true,
+        );
+      }
       for (const listener of this.listeners) listener(result.recipientCharacterId);
-      void publishRealmBuilderRoll();
+      if (!opts?.quiet) void publishRealmBuilderRoll();
       return result;
     } catch (err) {
       logger.error({ err, lane: laneKey }, 'custom award failed');
@@ -218,6 +228,19 @@ export class CustomAwards<S extends CustomAwardSession> {
     } finally {
       this.inFlight.delete(session.accountId);
     }
+  }
+
+  /** One giver notice and realm line after a multi-select UI issue. */
+  notifyBatchGrants(session: S, title: string, recipientLabels: readonly string[]): void {
+    const labels = recipientLabels.map((r) => r.trim()).filter(Boolean);
+    if (labels.length === 0) return;
+    this.deliverLog(session, customAwardSentMany(title, labels), NOTICE_COLOR);
+    this.announce(
+      { characterId: session.characterId },
+      customAwardAnnouncementMany(labels, title, session.name),
+      true,
+    );
+    void publishRealmBuilderRoll();
   }
 
   // Serialize-once fan-out: the same payload string goes to every session.
