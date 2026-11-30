@@ -33,6 +33,7 @@ async function hallHandler(ctx: Ctx): Promise<void> {
         recipientName: award.recipientName,
         createdAt: award.createdAt,
         ...(alertSoundUrl ? { alertSoundUrl } : {}),
+        ...award.image,
       };
     }),
   }));

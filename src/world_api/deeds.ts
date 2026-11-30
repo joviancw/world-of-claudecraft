@@ -90,6 +90,10 @@ export interface CustomAwardGivenView {
   description: string;
   recipientName: string;
   createdAt: number;
+  /** Generated award art (same-origin path); absent while pending or for older awards. */
+  imageUrl?: string;
+  /** True while the art is still generating (the crest placeholder shows meanwhile). */
+  imagePending?: boolean;
 }
 
 // The self character's player-awarded achievements and the recipient's two
@@ -125,6 +129,10 @@ export interface CustomAwardTemplateView {
   /** Background mystants pick for celebration alert audio (private realm). */
   alertSoundStatus?: 'pending' | 'ready' | 'failed';
   alertSoundUrl?: string;
+  /** Generated award art (same-origin path); absent while pending or for older awards. */
+  imageUrl?: string;
+  /** True while the art is still generating (the crest placeholder shows meanwhile). */
+  imagePending?: boolean;
   // Epoch milliseconds.
   createdAt: number;
 }
@@ -142,6 +150,10 @@ export interface CustomAwardCatalogEntry {
   alertSoundUrl?: string;
   /** Alert clip pick state; 'pending' until the realm has chosen the clip. */
   alertSoundStatus?: 'pending' | 'ready' | 'failed';
+  /** Generated award art (same-origin path); absent while pending or for older awards. */
+  imageUrl?: string;
+  /** True while the art is still generating (the crest placeholder shows meanwhile). */
+  imagePending?: boolean;
   createdAt: number;
 }
 
@@ -156,6 +168,10 @@ export interface CustomAwardInboxRow {
   recipientPortraitUpdatedAt?: number | null;
   createdAt: number;
   alertSoundUrl?: string;
+  /** Generated award art (same-origin path); absent while pending or for older awards. */
+  imageUrl?: string;
+  /** True while the art is still generating (the crest placeholder shows meanwhile). */
+  imagePending?: boolean;
 }
 
 export type CustomAwardIssueOutcome =
@@ -172,6 +188,10 @@ export interface CustomAwardIssueReveal {
   recipientAccountId: number;
   recipientPortraitUpdatedAt: number | null;
   alertSoundUrl?: string;
+  /** Generated award art (same-origin path); absent while pending or for older awards. */
+  imageUrl?: string;
+  /** True while the art is still generating (the crest placeholder shows meanwhile). */
+  imagePending?: boolean;
 }
 
 export interface CustomAwardIssueResult {

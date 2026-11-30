@@ -31,6 +31,8 @@ export interface CustomAwardRevealOpts {
   recipientAccountId?: number;
   recipientPortraitUpdatedAt?: number | null;
   alertSoundUrl?: string;
+  imageUrl?: string;
+  imagePending?: boolean;
 }
 
 export class CustomAwardCelebrations {
@@ -66,6 +68,8 @@ export class CustomAwardCelebrations {
         playSound: true,
         isRecipient,
         alertSoundUrl: row.alertSoundUrl,
+        imageUrl: row.imageUrl,
+        imagePending: row.imagePending,
         ...customAwardRevealPortraitFields(row),
       },
     );
@@ -93,6 +97,8 @@ export class CustomAwardCelebrations {
         recipientAccountId: reveal?.recipientAccountId,
         recipientPortraitUpdatedAt: reveal?.recipientPortraitUpdatedAt ?? null,
         alertSoundUrl: reveal?.alertSoundUrl,
+        imageUrl: reveal?.imageUrl,
+        imagePending: reveal?.imagePending,
       },
     );
     this.host.log(t('hudChrome.customAward.sent', { title, name: recipient }), HUD_LOG.GOOD);
@@ -129,6 +135,8 @@ export class CustomAwardCelebrations {
       recipientAccountId: opts?.recipientAccountId,
       recipientPortraitUpdatedAt: opts?.recipientPortraitUpdatedAt ?? null,
       alertSoundUrl: opts?.alertSoundUrl,
+      imageUrl: opts?.imageUrl,
+      imagePending: opts?.imagePending,
       isRecipient,
       playSound: opts?.playSound ?? true,
       dedupeKey: `${customAwardRevealDedupeKey(parts)}\0${isRecipient ? 'earned' : 'spectator'}`,

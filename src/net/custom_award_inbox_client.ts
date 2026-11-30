@@ -1,6 +1,7 @@
 // Homepage poll for new friend awards on every owned character.
 
 import { apiUrl } from '../client_origin';
+import { parseFriendAwardImageFields } from '../ui/friend_award_image_url';
 import type { CustomAwardInboxRow } from '../world_api/deeds';
 
 function asFiniteNumber(v: unknown): number | null {
@@ -48,6 +49,7 @@ function asInboxRow(raw: unknown): CustomAwardInboxRow | null {
     recipientPortraitUpdatedAt,
     createdAt,
     ...(alertSoundUrl ? { alertSoundUrl } : {}),
+    ...parseFriendAwardImageFields(r),
   };
 }
 

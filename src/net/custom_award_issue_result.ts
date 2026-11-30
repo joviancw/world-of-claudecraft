@@ -1,3 +1,4 @@
+import { parseFriendAwardImageFields } from '../ui/friend_award_image_url';
 import type { CustomAwardIssueResult } from '../world_api/deeds';
 
 export function parseCustomAwardIssueResult(body: Record<string, unknown>): CustomAwardIssueResult {
@@ -18,6 +19,7 @@ export function parseCustomAwardIssueResult(body: Record<string, unknown>): Cust
             recipientAccountId: accountId,
             recipientPortraitUpdatedAt: portraitUpdatedAt,
             ...(alertSoundUrl ? { alertSoundUrl } : {}),
+            ...parseFriendAwardImageFields(body),
           }
         : undefined;
     return { outcome: 'ok', reveal };

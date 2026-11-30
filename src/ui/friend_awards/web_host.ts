@@ -53,6 +53,8 @@ export function webFriendAwardsHost(api: Api): FriendAwardsHubHost {
                 recipientAccountId: info.reveal.recipientAccountId,
                 recipientPortraitUpdatedAt: info.reveal.recipientPortraitUpdatedAt,
                 ...(info.reveal.alertSoundUrl ? { alertSoundUrl: info.reveal.alertSoundUrl } : {}),
+                ...(info.reveal.imageUrl ? { imageUrl: info.reveal.imageUrl } : {}),
+                ...(info.reveal.imagePending ? { imagePending: true } : {}),
               }
             : {}),
         },

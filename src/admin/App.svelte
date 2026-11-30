@@ -25,6 +25,7 @@
   import Guilds from './pages/Guilds.svelte';
   import Usage from './pages/Usage.svelte';
   import TickPerf from './pages/TickPerf.svelte';
+  import AwardImages from './pages/AwardImages.svelte';
   import Moderation from './pages/Moderation.svelte';
   import ModerationHistoryPage from './pages/ModerationHistoryPage.svelte';
   import SuspiciousPlayers from './pages/SuspiciousPlayers.svelte';
@@ -59,6 +60,7 @@
     flags: Flags,
     usage: Usage,
     'tick-perf': TickPerf,
+    'award-images': AwardImages,
     moderation: Moderation,
     'moderation-history': ModerationHistoryPage,
     'suspicious-players': SuspiciousPlayers,

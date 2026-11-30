@@ -7,8 +7,8 @@ import {
 } from '../../../game/friend_award_alert_audio';
 import { resolveFriendAwardAlertSoundUrl } from '../../custom_award_alert_sound_url';
 import { burstCustomAwardConfetti } from './custom_award_confetti';
-import { CustomAwardRevealQueue } from './custom_award_reveal_queue';
 import { buildCustomAwardRevealRoot, paintCustomAwardRevealCard } from './custom_award_reveal_dom';
+import { CustomAwardRevealQueue } from './custom_award_reveal_queue';
 import {
   CUSTOM_AWARD_REVEAL_GAP_MS,
   CUSTOM_AWARD_REVEAL_MS,
@@ -18,6 +18,8 @@ import {
 export interface CustomAwardRevealHost {
   mountParent(): HTMLElement | null;
   reducedMotion(): boolean;
+  /** REST origin for same-origin friend-award image and sound paths (online ClientWorld). */
+  assetBase(): string;
 }
 
 export class CustomAwardRevealPainter {
@@ -32,19 +34,21 @@ export class CustomAwardRevealPainter {
     this.host = host;
   }
 
-  enqueue(payload: Omit<CustomAwardRevealPayload, 'motion' | 'dedupeKey'> & { dedupeKey?: string }): void {
+  enqueue(
+    payload: Omit<CustomAwardRevealPayload, 'motion' | 'dedupeKey'> & { dedupeKey?: string },
+  ): void {
     const full: CustomAwardRevealPayload = {
       ...payload,
       motion: !this.host.reducedMotion(),
-      dedupeKey:
-        payload.dedupeKey ??
-        `${payload.recipient}\0${payload.title}\0${payload.giver}`,
+      dedupeKey: payload.dedupeKey ?? `${payload.recipient}\0${payload.title}\0${payload.giver}`,
     };
     const outcome = this.queue.enqueue(full, performance.now());
     if (outcome === 'show') this.show(full);
   }
 
-  previewRecipient(sample: Omit<CustomAwardRevealPayload, 'motion' | 'playSound' | 'dedupeKey' | 'isRecipient'>): void {
+  previewRecipient(
+    sample: Omit<CustomAwardRevealPayload, 'motion' | 'playSound' | 'dedupeKey' | 'isRecipient'>,
+  ): void {
     this.enqueue({
       ...sample,
       isRecipient: true,
@@ -76,7 +80,7 @@ export class CustomAwardRevealPainter {
   private show(payload: CustomAwardRevealPayload): void {
     this.clearTimers();
     const root = this.ensureRoot();
-    paintCustomAwardRevealCard(root, payload);
+    paintCustomAwardRevealCard(root, payload, this.host.assetBase());
     root.setAttribute('aria-hidden', 'false');
     // reflow so the enter animation retriggers on every dequeue
     void root.offsetWidth;
@@ -84,7 +88,7 @@ export class CustomAwardRevealPainter {
     const confettiParent = this.host.mountParent() ?? document.body;
     burstCustomAwardConfetti(confettiParent, payload.motion);
     if (payload.playSound) {
-      const clipUrl = resolveFriendAwardAlertSoundUrl(payload.alertSoundUrl);
+      const clipUrl = resolveFriendAwardAlertSoundUrl(payload.alertSoundUrl, this.host.assetBase());
       if (clipUrl) {
         this.alertAudio = playFriendAwardAlert(clipUrl);
       } else {

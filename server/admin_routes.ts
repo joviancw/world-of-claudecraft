@@ -35,6 +35,8 @@ export const ADMIN_ROUTE_PERMISSIONS: readonly AdminRouteRule[] = [
   { method: 'GET', pattern: '/admin/api/perf/raw', permission: 'analytics.read' },
   // Server tick-loop profiling capture: ops-sensitive, admin/superadmin only.
   { method: 'GET', pattern: '/admin/api/perf/tick', permission: 'ops.perf' },
+  // Award Image service health and queue (server/award_image_admin_routes.ts).
+  { method: 'GET', pattern: '/admin/api/award-images', permission: 'ops.perf' },
   { method: 'POST', pattern: '/admin/api/perf/tick/capture', permission: 'ops.perf' },
   { method: 'GET', pattern: '/admin/api/characters', permission: 'accounts.read' },
   // R35 GM professions tooling: the inspector is a read; the two restores

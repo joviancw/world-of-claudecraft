@@ -1,11 +1,28 @@
 // DOM painting for the custom-award reveal overlay (player-awarded achievements).
 
 import { accountPortraitUrl } from '../../account_portrait_url';
+import { FRIEND_AWARD_CREST_ART, friendAwardArt } from '../../friend_award_art';
 import { type TranslationKey, t } from '../../i18n';
 import type { CustomAwardRevealPayload } from './custom_award_reveal_view';
 
 /** Book-style golden deed art (same family as friend-award promos). */
-export const CUSTOM_AWARD_CREST_ART = '/ui/deeds/dgn_drowned_temple_heroic.webp';
+export const CUSTOM_AWARD_CREST_ART = FRIEND_AWARD_CREST_ART;
+
+function revealPortraitChip(url: string, size: 'lg' | 'md' | 'sm'): HTMLElement {
+  const chip = document.createElement('div');
+  chip.className = `portrait-chip portrait-${size} custom-award-reveal__portrait-chip`;
+  const portraitRing = document.createElement('span');
+  portraitRing.className = 'portrait-ring';
+  const portraitImg = document.createElement('img');
+  portraitImg.className = 'portrait-img';
+  portraitImg.src = url;
+  portraitImg.alt = '';
+  portraitImg.decoding = 'async';
+  portraitImg.draggable = false;
+  portraitRing.append(portraitImg);
+  chip.append(portraitRing);
+  return chip;
+}
 
 export function buildCustomAwardRevealRoot(doc: Document): HTMLElement {
   const root = doc.createElement('div');
@@ -18,6 +35,7 @@ export function buildCustomAwardRevealRoot(doc: Document): HTMLElement {
 export function paintCustomAwardRevealCard(
   root: HTMLElement,
   payload: CustomAwardRevealPayload,
+  assetBase = '',
 ): void {
   const crestSize = payload.isRecipient ? 120 : 96;
   const description =
@@ -57,21 +75,28 @@ export function paintCustomAwardRevealCard(
     portraitAccountId && portraitAccountId > 0
       ? accountPortraitUrl('', portraitAccountId, payload.recipientPortraitUpdatedAt ?? null)
       : null;
-  if (portraitUrl) {
+  const art = friendAwardArt(payload, assetBase);
+  if (art) {
+    // Award art is the hero; the recipient's portrait overlaps its bottom corner.
+    crestWrap.classList.add('custom-award-reveal__crest-wrap--art');
+    const frame = document.createElement('div');
+    frame.className = `custom-award-reveal__art${art.generated ? '' : ' custom-award-reveal__art--pending'}`;
+    const img = document.createElement('img');
+    img.className = 'custom-award-reveal__art-img';
+    img.src = art.src;
+    img.alt = '';
+    img.decoding = 'async';
+    img.draggable = false;
+    frame.append(img);
+    crestWrap.append(ring, frame);
+    if (portraitUrl) {
+      const chip = revealPortraitChip(portraitUrl, payload.isRecipient ? 'md' : 'sm');
+      chip.classList.add('custom-award-reveal__portrait-chip--overlap');
+      crestWrap.append(chip);
+    }
+  } else if (portraitUrl) {
     crestWrap.classList.add('custom-award-reveal__crest-wrap--portrait');
-    const chip = document.createElement('div');
-    chip.className = `portrait-chip portrait-${payload.isRecipient ? 'lg' : 'md'} custom-award-reveal__portrait-chip`;
-    const portraitRing = document.createElement('span');
-    portraitRing.className = 'portrait-ring';
-    const portraitImg = document.createElement('img');
-    portraitImg.className = 'portrait-img';
-    portraitImg.src = portraitUrl;
-    portraitImg.alt = '';
-    portraitImg.decoding = 'async';
-    portraitImg.draggable = false;
-    portraitRing.append(portraitImg);
-    chip.append(portraitRing);
-    crestWrap.append(ring, chip);
+    crestWrap.append(ring, revealPortraitChip(portraitUrl, payload.isRecipient ? 'lg' : 'md'));
   } else {
     const crest = document.createElement('img');
     crest.className = 'custom-award-reveal__crest';

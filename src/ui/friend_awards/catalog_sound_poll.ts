@@ -1,10 +1,12 @@
-// Keeps the catalog cards in step with the realm's alert-clip picking: while any
-// card still shows the spinner it re-reads the catalog, swaps the spinner for the
-// ready note, and hands the card's detail the fresh clip url so opening it plays
-// the sound without a page refresh.
+// Keeps the catalog cards in step with the realm's alert-clip picking and award art
+// generation: while any card still shows the spinner or the crest placeholder it
+// re-reads the catalog, swaps the spinner for the ready note and the crest for the
+// generated art, and hands the card's detail the fresh clip and image so opening it
+// shows them without a page refresh.
 
 import type { CustomAwardCatalogEntry } from '../../world_api/deeds';
 import type { FriendAwardCatalogDetail } from '../friend_award_detail_dialog';
+import { pendingArtIds, swapFriendAwardArt } from './art_swap';
 import { catalogDetailFromEntry } from './catalog_cards';
 import {
   catalogSoundBadgeHtml,
@@ -16,7 +18,7 @@ import { elementShowing, startPendingPoll } from './pending_poll';
 
 export const CATALOG_SOUND_POLL_MS = 3000;
 
-/** Returns a disposer; a no-op when nothing is picking. */
+/** Returns a disposer; a no-op when nothing is picking or generating. */
 export function watchCatalogSounds(
   root: HTMLElement,
   host: FriendAwardsHubHost,
@@ -24,7 +26,8 @@ export function watchCatalogSounds(
   details: Map<number, FriendAwardCatalogDetail>,
 ): () => void {
   let pending = pendingCatalogSoundIds(entries);
-  if (pending.size === 0) return () => {};
+  let pendingArt = pendingArtIds(entries);
+  if (pending.size === 0 && pendingArt.size === 0) return () => {};
 
   const settle = (next: readonly CustomAwardCatalogEntry[]): void => {
     const ready = newlyReadyCatalogSoundIds(pending, next);
@@ -40,6 +43,13 @@ export function watchCatalogSounds(
       }
     }
     pending = pendingCatalogSoundIds(next.filter((e) => pending.has(e.id)));
+    for (const entry of next) {
+      if (!pendingArt.has(entry.id) || entry.imagePending) continue;
+      const card = root.querySelector<HTMLElement>(`[data-catalog-id="${entry.id}"]`);
+      if (card) swapFriendAwardArt(card, entry, 'card');
+      details.set(entry.id, catalogDetailFromEntry(entry));
+    }
+    pendingArt = pendingArtIds(next.filter((e) => pendingArt.has(e.id)));
   };
 
   // Retries failed reads, pauses while hidden, and re-reads when the page regains focus, so a
@@ -50,7 +60,7 @@ export function watchCatalogSounds(
     read: () => host.catalog(),
     apply: (next) => {
       settle(next);
-      return pending.size > 0;
+      return pending.size > 0 || pendingArt.size > 0;
     },
     alive: () => true,
     canRead: () => elementShowing(root),

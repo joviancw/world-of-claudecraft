@@ -27,6 +27,7 @@ import { routes as adSpendRoutes } from '../ad_spend';
 import { routes as adminRoutes } from '../admin';
 import { routes as appleAuthRoutes } from '../apple_auth';
 import { routes as authRoutes } from '../auth_routes';
+import { routes as awardImageAdminRoutes } from '../award_image_admin_routes';
 import { routes as battlegroundRoutes } from '../battleground';
 import { routes as characterRoutes } from '../characters';
 import { routes as claudiumRoutes } from '../claudium';
@@ -37,6 +38,7 @@ import { routes as desktopLoginRoutes } from '../desktop_login_routes';
 import { routes as discordRoutes } from '../discord';
 import { routes as discordQueuePingsRoutes } from '../discord_queue_pings';
 import { routes as epicRoutes } from '../epic';
+import { routes as friendAwardImageRoutes } from '../friend_award_image_routes';
 import { routes as friendAwardSoundRoutes } from '../friend_award_sound_routes';
 import { routes as friendAwardUserSoundRoutes } from '../friend_award_user_sound_routes';
 import { routes as friendAwardsHallRoutes } from '../friend_awards_hall_routes';
@@ -139,6 +141,7 @@ export interface ApiRegistry {
 export const apiRoutes: readonly RouteDef[] = [
   ...leaderboardRoutes,
   ...realmBuilderRoutes,
+  ...awardImageAdminRoutes,
   ...authRoutes,
   ...appleAuthRoutes,
   ...characterRoutes,
@@ -170,6 +173,7 @@ export const apiRoutes: readonly RouteDef[] = [
   ...customAwardsRoutes,
   ...accountPortraitRoutes,
   ...friendAwardSoundRoutes,
+  ...friendAwardImageRoutes,
   ...friendAwardUserSoundRoutes,
   ...friendAwardsHallRoutes,
   // new:endpoint spreads appear above this line (npm run new:endpoint)

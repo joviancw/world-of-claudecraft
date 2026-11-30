@@ -2039,6 +2039,53 @@
     font-size: 12px;
     margin-top: 2px;
   }
+  /* Friend-award art (src/ui/friend_award_art.ts): generated portrait shown whole,
+     or the golden crest while it is still generating. */
+  .fa-art {
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+    border: 1px solid color-mix(in srgb, var(--color-gold, #d4af37) 35%, transparent);
+    background: rgba(0, 0, 0, 0.35);
+  }
+  .fa-art__img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .fa-art--pending .fa-art__img {
+    width: 82%;
+    height: auto;
+  }
+  .fa-art--card {
+    float: left;
+    width: 72px;
+    height: 96px;
+    margin: 0 12px 6px 0;
+  }
+  .fa-art--row {
+    float: left;
+    width: 36px;
+    height: 48px;
+    margin-right: 10px;
+  }
+  .fa-art--detail {
+    width: min(240px, 70%);
+    aspect-ratio: 3 / 4;
+    margin: 0 auto var(--spacing-sm);
+  }
+  .fa-catalog-card:has(> .fa-art),
+  .fa-mine-row:has(> .fa-art) {
+    display: flow-root;
+  }
+  @media (max-width: 600px) {
+    .fa-art--card {
+      width: 56px;
+      height: 75px;
+    }
+  }
   .fa-inbox-toast {
     position: fixed;
     right: 16px;

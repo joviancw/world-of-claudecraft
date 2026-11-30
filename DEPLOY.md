@@ -221,6 +221,10 @@ For off-box safety, sync the directory to S3 occasionally:
 
 ## Operational notes
 
+- **Friend award images**: optional. Set `AWARD_IMAGE_SERVICE_URL` and
+  `AWARD_IMAGE_API_KEY` in `/opt/eastbrook/.env` to connect the Windows Award Image
+  service; generated images are stored in Postgres, so the nightly `pg_dump` above
+  covers them. Setup, rollback and testing: `docs/award-image-integration.md`.
 - **Secrets**: the Postgres password is generated at first boot into
   `/opt/eastbrook/.env` (mode 600, gitignored). Nothing else to manage.
 - **Timed Daily Rewards ban rollback**: releases with timed bans retain expired rows in

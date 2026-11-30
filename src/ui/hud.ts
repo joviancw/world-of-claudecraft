@@ -258,8 +258,8 @@ import { formatMinimapCoords } from './coords';
 import { formatCount } from './count_format';
 import { classCrestId } from './crest_icon_art';
 import { hydrateCrestImageFallbacks } from './crest_image_fallback';
-import { parseCustomAwardAnnouncement, parseCustomAwardSent } from './custom_award_log_feedback';
-import { pokeCustomAwardGameInbox, pokeCustomAwardRealmActivity } from './custom_award_notify_poke';
+import { handleFriendAwardChatLog } from './custom_award_celebrate_fetch';
+import { parseCustomAwardSent } from './custom_award_log_feedback';
 import { DailyRewardsLauncherPoll } from './daily_rewards_launcher_core';
 import { DailyRewardsWindow, type StoreSpendResult } from './daily_rewards_window';
 import { DayNightDialPainter } from './day_night_dial_painter';
@@ -2131,6 +2131,10 @@ export class Hud {
   private readonly customAwardReveal = new CustomAwardRevealPainter({
     mountParent: () => document.getElementById('ui'),
     reducedMotion: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    assetBase: () => {
+      const w = this.sim as { base?: string };
+      return typeof w.base === 'string' ? w.base : '';
+    },
   });
   /** Friend-award celebrations (reveal painter + giver-banner suppression). */
   readonly customAwards = new CustomAwardCelebrations(
@@ -2143,6 +2147,7 @@ export class Hud {
     },
     this.customAwardReveal,
   );
+
   // Mobile More-tray entry mirroring the desktop chest button's hidden/spin-ready
   // state (folded off the top-right rail so it never overlaps the buff/debuff bars).
   private mobileDailyRewardsButtonEl: HTMLButtonElement | null = null;
@@ -13043,28 +13048,18 @@ export class Hud {
             this.combatLog(text, ev.color ?? HUD_LOG.PLAIN);
           else this.log(text, ev.color ?? HUD_LOG.PLAIN);
           const cue = logEventCue(ev.text);
-          const announced = parseCustomAwardAnnouncement(ev.text);
-          if (announced) {
-            const friendAwardsLive =
-              (this.sim as import('../world_api').IWorld).customAwards !== null;
-            if (friendAwardsLive) {
-              pokeCustomAwardRealmActivity();
-              pokeCustomAwardGameInbox();
-            } else {
-              this.customAwards.unlocked(announced);
-            }
-            if (announced.recipient === this.sim.player?.name) this.customAwards.refreshDeeds();
-          } else {
+          const announced = handleFriendAwardChatLog(
+            ev.text,
+            this.sim,
+            this.customAwards,
+            this.sim.player?.name,
+            (line) => this.log(line, HUD_LOG.NOTICE),
+            (line) => localizeSystemText(line) ?? line,
+          );
+          if (!announced) {
             if (cue.sound) audio[cue.sound]();
           }
-          if (!announced && parseCustomAwardSent(ev.text)) {
-            const sentLine = localizeSystemText(ev.text) ?? text;
-            if (!this.customAwards.suppressingSentLine) {
-              this.customAwards.issuedLine(ev.text);
-            } else {
-              this.log(sentLine, HUD_LOG.NOTICE);
-            }
-          } else if (cue.banner) {
+          if (!announced && !parseCustomAwardSent(ev.text) && cue.banner) {
             this.showBanner(t(cue.banner));
           }
           const bubble = chatBubbleKind(ev.text);

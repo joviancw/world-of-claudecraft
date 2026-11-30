@@ -17,6 +17,7 @@ import { fetchCustomAwardRecipients } from './custom_award_recipients_client';
 import { parseCustomAwardVisibility } from '../sim/custom_award_visibility';
 import { coerceAwardCount, coerceMaxGrants } from './custom_award_parse';
 import { parseFriendAwardAlertSoundStatus } from '../ui/custom_award_sound_pick_status';
+import { parseFriendAwardImageFields } from '../ui/friend_award_image_url';
 
 function asTemplate(raw: unknown): CustomAwardTemplateView | null {
   const r = raw as Record<string, unknown> | null;
@@ -51,6 +52,7 @@ function asTemplate(raw: unknown): CustomAwardTemplateView | null {
     createdAt: r.createdAt,
     ...(alertSoundStatus ? { alertSoundStatus } : {}),
     ...(alertSoundUrl ? { alertSoundUrl } : {}),
+    ...parseFriendAwardImageFields(r),
   };
 }
 

@@ -14,6 +14,7 @@ function shellRevealPainter(): CustomAwardRevealPainter {
       reducedMotion: () =>
         window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
         document.body.classList.contains('reduce-motion'),
+      assetBase: () => '',
     });
   }
   return painter;
@@ -23,7 +24,16 @@ export type CustomAwardShellCelebrateRow = Pick<
   CustomAwardInboxRow,
   'recipientName' | 'title' | 'giverName' | 'description'
 > &
-  Partial<Pick<CustomAwardInboxRow, 'recipientAccountId' | 'recipientPortraitUpdatedAt' | 'alertSoundUrl'>>;
+  Partial<
+    Pick<
+      CustomAwardInboxRow,
+      | 'recipientAccountId'
+      | 'recipientPortraitUpdatedAt'
+      | 'alertSoundUrl'
+      | 'imageUrl'
+      | 'imagePending'
+    >
+  >;
 
 export function celebrateCustomAwardOnShell(
   row: CustomAwardShellCelebrateRow,
@@ -37,6 +47,8 @@ export function celebrateCustomAwardOnShell(
     description: row.description,
     ...customAwardRevealPortraitFields(row),
     alertSoundUrl: row.alertSoundUrl,
+    imageUrl: row.imageUrl,
+    imagePending: row.imagePending,
     isRecipient: opts.isRecipient,
     playSound: true,
     dedupeKey: `${customAwardRevealDedupeKey(parts)}\0${opts.isRecipient ? 'earned' : 'spectator'}`,

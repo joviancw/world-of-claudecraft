@@ -9,6 +9,16 @@ import {
 import type { CustomAwardVisibility } from '../src/sim/custom_award_visibility';
 import { parseCustomAwardVisibility } from '../src/sim/custom_award_visibility';
 import {
+  AWARD_IMAGE_SCHEMA,
+  enqueueAwardImageRequest,
+  inTransaction,
+} from './award_image_requests_db';
+import {
+  type FriendAwardImageFields,
+  friendAwardImageFields,
+  templateImageColumnsSql,
+} from './friend_award_image_wire';
+import {
   createFriendAwardUserSoundsStore,
   type FriendAwardUserSoundsStore,
 } from './friend_award_user_sounds_db';
@@ -78,7 +88,7 @@ BEGIN
       CHECK (alert_sound_status IN ('pending', 'ready', 'failed'));
   END IF;
 END$$;
-`;
+${AWARD_IMAGE_SCHEMA}`;
 
 export const SET_CUSTOM_AWARD_TEMPLATE_ALERT_SOUND_SQL = `
 UPDATE custom_award_templates
@@ -104,6 +114,7 @@ export const LIST_CUSTOM_AWARD_TEMPLATES_SQL = `
 SELECT id, title, description, is_public, default_visibility, max_grants,
        ${GRANTS_USED_SUBQUERY} AS grants_used,
        alert_sound_status, alert_sound_storage_key,
+       ${templateImageColumnsSql('custom_award_templates')},
        created_at
 FROM custom_award_templates
 WHERE owner_character_id = $1
@@ -114,6 +125,7 @@ export const LIST_CUSTOM_AWARD_TEMPLATES_FOR_ACCOUNT_SQL = `
 SELECT id, title, description, is_public, default_visibility, max_grants,
        ${GRANTS_USED_SUBQUERY} AS grants_used,
        alert_sound_status, alert_sound_storage_key,
+       ${templateImageColumnsSql('custom_award_templates')},
        created_at
 FROM custom_award_templates
 WHERE owner_account_id = $1 AND realm = $2
@@ -143,7 +155,8 @@ SELECT t.id, t.title, t.description, t.default_visibility, t.max_grants, t.creat
        c.name AS author_name,
        ${CATALOG_RECIPIENTS_SUBQUERY} AS recipients,
        t.alert_sound_status,
-       CASE WHEN t.alert_sound_status = 'ready' THEN t.alert_sound_storage_key ELSE NULL END AS alert_sound_storage_key
+       CASE WHEN t.alert_sound_status = 'ready' THEN t.alert_sound_storage_key ELSE NULL END AS alert_sound_storage_key,
+       ${templateImageColumnsSql('t')}
 FROM custom_award_templates t
 JOIN characters c ON c.id = t.owner_character_id
 WHERE t.realm = $1 AND t.is_public
@@ -170,7 +183,8 @@ DELETE FROM custom_award_templates WHERE id = $1 AND owner_account_id = $2 RETUR
 
 export const GET_CUSTOM_AWARD_TEMPLATE_SQL = `
 SELECT id, title, title_key, description, is_public, default_visibility, max_grants,
-       (SELECT count(*)::int FROM custom_awards a WHERE a.template_id = custom_award_templates.id AND NOT a.rejected) AS grants_used
+       (SELECT count(*)::int FROM custom_awards a WHERE a.template_id = custom_award_templates.id AND NOT a.rejected) AS grants_used,
+       ${templateImageColumnsSql('custom_award_templates')}
 FROM custom_award_templates
 WHERE id = $1 AND owner_account_id = $2`;
 
@@ -232,6 +246,8 @@ export interface CustomAwardTemplateRow {
   grantsUsed: number;
   alertSoundStatus: FriendAwardTemplateAlertSoundStatus;
   alertSoundStorageKey: string | null;
+  /** Generated award art reference (crest placeholder while pending). */
+  image: FriendAwardImageFields;
   createdAt: number;
 }
 
@@ -246,6 +262,8 @@ export interface CustomAwardCatalogRow {
   recipients: string[];
   alertSoundStatus: FriendAwardTemplateAlertSoundStatus;
   alertSoundStorageKey: string | null;
+  /** Generated award art reference (crest placeholder while pending). */
+  image: FriendAwardImageFields;
   createdAt: number;
 }
 
@@ -258,6 +276,7 @@ export interface CustomAwardTemplateRecord {
   defaultVisibility: CustomAwardVisibility;
   maxGrants: number | null;
   grantsUsed: number;
+  image?: FriendAwardImageFields;
 }
 
 export interface CustomAwardTemplatesStore {
@@ -275,6 +294,8 @@ export interface CustomAwardTemplatesStore {
     maxGrants: number | null,
     defaultVisibility: CustomAwardVisibility,
     maxPerOwner: number,
+    /** Queue the award's one image request in the same transaction as the insert. */
+    options?: { imageRequestId?: string },
   ): Promise<{ kind: 'ok'; id: number } | { kind: 'duplicate' } | { kind: 'capped' }>;
   setAlertSoundStatus(
     templateId: number,
@@ -319,6 +340,7 @@ function rowToTemplate(r: Record<string, unknown>): CustomAwardTemplateRow {
       typeof r.alert_sound_storage_key === 'string' && r.alert_sound_storage_key.trim() !== ''
         ? r.alert_sound_storage_key.trim()
         : null,
+    image: friendAwardImageFields(r),
     createdAt: new Date(r.created_at as string).getTime(),
   };
 }
@@ -378,6 +400,7 @@ export function customAwardTemplatesStore(
           recipients,
           alertSoundStatus: parseTemplateAlertSoundStatus(r.alert_sound_status),
           alertSoundStorageKey,
+          image: friendAwardImageFields(r),
           createdAt: new Date(r.created_at as string).getTime(),
         };
       });
@@ -391,8 +414,9 @@ export function customAwardTemplatesStore(
       maxGrants,
       defaultVisibility,
       maxPerOwner,
+      options,
     ) {
-      const { rows } = await getPool().query(INSERT_CUSTOM_AWARD_TEMPLATE_SQL, [
+      const params = [
         ownerCharacterId,
         realm,
         title,
@@ -402,8 +426,20 @@ export function customAwardTemplatesStore(
         maxGrants,
         defaultVisibility,
         maxPerOwner,
-      ]);
-      if (rows[0]) return { kind: 'ok', id: Number(rows[0].id) };
+      ];
+      const requestId = options?.imageRequestId;
+      const id = requestId
+        ? await inTransaction(getPool(), async (client) => {
+            const { rows } = await client.query(INSERT_CUSTOM_AWARD_TEMPLATE_SQL, params);
+            if (!rows[0]) return null;
+            const templateId = Number(rows[0].id);
+            await enqueueAwardImageRequest(client, { realm, templateId, requestId, title, description });
+            return templateId;
+          })
+        : await getPool()
+            .query(INSERT_CUSTOM_AWARD_TEMPLATE_SQL, params)
+            .then(({ rows }) => (rows[0] ? Number(rows[0].id) : null));
+      if (id !== null) return { kind: 'ok', id };
       const dup = await getPool().query(
         `SELECT 1 FROM custom_award_templates t
          WHERE t.owner_account_id = (SELECT account_id FROM characters WHERE id = $1)
@@ -500,6 +536,7 @@ export function customAwardTemplatesStore(
         defaultVisibility,
         maxGrants,
         grantsUsed: Number(r.grants_used ?? 0),
+        image: friendAwardImageFields(r),
       };
     },
   };

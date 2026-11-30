@@ -21,6 +21,7 @@ import { buildCustomAwardVisibilityField } from '../custom_award_visibility_fiel
 import { esc } from '../esc';
 import { openFriendAwardDetailDialog } from '../friend_award_detail_dialog';
 import { t } from '../i18n';
+import { swapFriendAwardArt } from './art_swap';
 import { templateCardHtml, templateDetail } from './catalog_cards';
 import type { FriendAwardsHubHost, FriendAwardsSession } from './host';
 import { elementShowing, startPendingPoll } from './pending_poll';
@@ -30,6 +31,10 @@ const SOUND_POLL_MS = 4000;
 
 const soundPickPending = (row: CustomAwardTemplateView): boolean =>
   isFriendAwardSoundPickPending(row.alertSoundStatus);
+
+/** Still settling: the clip is being picked or the award art is generating. */
+const awaitingAssets = (row: CustomAwardTemplateView): boolean =>
+  soundPickPending(row) || row.imagePending === true;
 
 type StatusKey = Parameters<typeof t>[0];
 
@@ -91,6 +96,7 @@ class AuthoredPanel {
   private readonly listHost: HTMLElement;
   private readonly status: HTMLElement;
   private soundPoll: PendingPoll | null = null;
+  private readonly latestRows = new Map<number, CustomAwardTemplateView>();
   private disposed = false;
 
   constructor(
@@ -197,7 +203,9 @@ class AuthoredPanel {
       return;
     }
     this.listHost.innerHTML = `<div class="fa-catalog">${rows.map(templateCardHtml).join('')}</div>`;
+    this.latestRows.clear();
     for (const row of rows) {
+      this.latestRows.set(row.id, row);
       const card = this.listHost.querySelector(`[data-template-id="${row.id}"]`);
       if (card) this.wireCard(card, row);
     }
@@ -206,7 +214,10 @@ class AuthoredPanel {
 
   private wireCard(card: Element, row: CustomAwardTemplateView): void {
     const open = (): void =>
-      openFriendAwardDetailDialog(templateDetail(row, this.session.giverName), this.host.soundBase);
+      openFriendAwardDetailDialog(
+        templateDetail(this.latestRows.get(row.id) ?? row, this.session.giverName),
+        this.host.soundBase,
+      );
     card.addEventListener('click', (ev) => {
       const target = ev.target;
       if (target instanceof Element && target.closest('button, input, textarea, select, label'))
@@ -344,7 +355,7 @@ class AuthoredPanel {
   // ----- clip-status poll (in-place: never a full repaint) -----------------
 
   private syncPoll(rows: readonly CustomAwardTemplateView[]): void {
-    if (this.disposed || !rows.some(soundPickPending)) return;
+    if (this.disposed || !rows.some(awaitingAssets)) return;
     // Retries failed reads, pauses while hidden, wakes when the page regains focus; it rests
     // (and a nudge resumes it) once no clip is picking.
     this.soundPoll ??= startPendingPoll<readonly CustomAwardTemplateView[]>({
@@ -352,12 +363,25 @@ class AuthoredPanel {
       read: () => this.templates.list(),
       apply: (rows) => {
         patchTemplateSoundPickIndicators(this.listHost, rows);
-        return rows.some(soundPickPending);
+        this.patchArt(rows);
+        return rows.some(awaitingAssets);
       },
       alive: () => !this.disposed,
       canRead: () => elementShowing(this.listHost),
     });
     this.soundPoll.start();
+  }
+
+  /** Swap a card's crest placeholder for its art once stored (in place, no repaint). */
+  private patchArt(rows: readonly CustomAwardTemplateView[]): void {
+    for (const row of rows) {
+      this.latestRows.set(row.id, row);
+      if (row.imagePending) continue;
+      const card = this.listHost.querySelector<HTMLElement>(`[data-template-id="${row.id}"]`);
+      if (card?.querySelector(':scope > [data-fa-art="pending"]')) {
+        swapFriendAwardArt(card, row, 'card');
+      }
+    }
   }
 
   private stopPoll(): void {

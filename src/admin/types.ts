@@ -983,3 +983,51 @@ export interface PerfCaptureStatus {
   endsAt: number | null; // epoch ms the in-flight capture closes
   last: PerfCaptureResult | null;
 }
+
+// server/award_image_worker.ts AwardImageAdminStatus (GET /admin/api/award-images).
+export type AwardImageServiceState =
+  | 'disabled'
+  | 'misconfigured'
+  | 'unknown'
+  | 'online'
+  | 'offline'
+  | 'auth_failed';
+
+export type AwardImageLocalStatus =
+  | 'waiting'
+  | 'submitted'
+  | 'remote_queued'
+  | 'remote_running'
+  | 'downloading'
+  | 'stored'
+  | 'ack_pending'
+  | 'completed'
+  | 'failed';
+
+export interface AwardImageAdminStatus {
+  enabled: boolean;
+  service: {
+    state: AwardImageServiceState;
+    origin: string;
+    lastCheckedAt: number | null;
+    lastOnlineAt: number | null;
+    nextCheckAt: number | null;
+    consecutiveFailures: number;
+    lastError: { code: string; message: string; at: number } | null;
+    health: {
+      generatorReady: boolean;
+      acceptingJobs: boolean;
+      queuedJobs: number;
+      runningJobs: number;
+    } | null;
+  };
+  counts: Record<AwardImageLocalStatus, number>;
+  recentErrors: {
+    requestId: string;
+    templateId: number | null;
+    localStatus: string;
+    code: string | null;
+    message: string | null;
+    at: number;
+  }[];
+}

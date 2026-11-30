@@ -106,6 +106,16 @@ services:
       CHAT_CENSOR_FILE: ${CHAT_CENSOR_FILE:-}
       # Runtime: server-side Turnstile verification (see .env.example). Empty → gate off.
       TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
+      # Runtime: the optional Windows Award Image service for friend awards
+      # (docs/award-image-integration.md). Empty URL keeps the feature off; the key
+      # stays server-side and is only ever sent in the Authorization header.
+      AWARD_IMAGE_SERVICE_URL: ${AWARD_IMAGE_SERVICE_URL:-}
+      AWARD_IMAGE_API_KEY: ${AWARD_IMAGE_API_KEY:-}
+      AWARD_IMAGE_ENABLED: ${AWARD_IMAGE_ENABLED:-}
+      AWARD_IMAGE_CONNECT_TIMEOUT_MS: ${AWARD_IMAGE_CONNECT_TIMEOUT_MS:-}
+      AWARD_IMAGE_POLL_INTERVAL_MS: ${AWARD_IMAGE_POLL_INTERVAL_MS:-}
+      AWARD_IMAGE_RETRY_INITIAL_MS: ${AWARD_IMAGE_RETRY_INITIAL_MS:-}
+      AWARD_IMAGE_RETRY_MAX_MS: ${AWARD_IMAGE_RETRY_MAX_MS:-}
       # Runtime: native app attestation for iOS DeviceCheck and Google Play Integrity.
       # Secrets are read from .env on the host and passed through to the container.
       NATIVE_ATTESTATION_REQUIRED: ${NATIVE_ATTESTATION_REQUIRED:-}

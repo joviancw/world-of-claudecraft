@@ -5,6 +5,7 @@ import type { CustomAwardCatalogEntry, CustomAwardTemplateView } from '../../wor
 import { catalogVisibilityLabelKey } from '../custom_award_catalog_visibility';
 import { customAwardSlotsLabel } from '../custom_award_slots_label';
 import { esc } from '../esc';
+import { friendAwardArtHtml } from '../friend_award_art';
 import type { FriendAwardCatalogDetail } from '../friend_award_detail_dialog';
 import { t } from '../i18n';
 import { catalogSoundBadgeHtml, isCatalogSoundPending } from './catalog_sound_state_core';
@@ -21,6 +22,8 @@ export function catalogDetailFromEntry(entry: CustomAwardCatalogEntry): FriendAw
     exhausted: entry.exhausted,
     ...(entry.recipients ? { recipients: entry.recipients } : {}),
     ...(entry.alertSoundUrl ? { alertSoundUrl: entry.alertSoundUrl } : {}),
+    ...(entry.imageUrl ? { imageUrl: entry.imageUrl } : {}),
+    ...(entry.imagePending ? { imagePending: true } : {}),
   };
 }
 
@@ -38,6 +41,8 @@ export function templateDetail(
     grantsUsed: row.grantsUsed,
     exhausted: row.exhausted,
     ...(row.alertSoundUrl ? { alertSoundUrl: row.alertSoundUrl } : {}),
+    ...(row.imageUrl ? { imageUrl: row.imageUrl } : {}),
+    ...(row.imagePending ? { imagePending: true } : {}),
   };
 }
 
@@ -45,6 +50,7 @@ export function catalogCardHtml(entry: CustomAwardCatalogEntry): string {
   return (
     `<article class="fa-catalog-card fa-catalog-card--clickable" data-catalog-id="${entry.id}" role="button" tabindex="0" ` +
     `aria-label="${esc(t('friendAwards.detailOpen', { title: entry.title }))}">` +
+    friendAwardArtHtml(entry, 'card') +
     `<h3 class="fa-catalog-title">${esc(entry.title)}</h3>` +
     (entry.description ? `<p class="fa-catalog-desc">${esc(entry.description)}</p>` : '') +
     `<p class="fa-catalog-meta">${esc(t('friendAwards.catalogAuthor', { name: entry.authorName }))}</p>` +
@@ -63,6 +69,7 @@ export function templateCardHtml(row: CustomAwardTemplateView): string {
   return (
     `<article class="fa-catalog-card fa-catalog-card--clickable" data-template-id="${row.id}" role="button" tabindex="0" ` +
     `aria-label="${esc(t('friendAwards.detailOpen', { title: row.title }))}">` +
+    friendAwardArtHtml(row, 'card') +
     `<h3 class="fa-catalog-title">${esc(row.title)}</h3>` +
     (row.description ? `<p class="fa-catalog-desc">${esc(row.description)}</p>` : '') +
     `<p class="fa-catalog-slots">${esc(customAwardSlotsLabel(row))}</p>` +

@@ -176,6 +176,7 @@ export const API_CONTENT_TYPE: Readonly<Record<string, ContentTypeClass>> = {
   '/api/account/portrait': PROBLEM_JSON,
   '/api/account/portrait/:accountId': BINARY,
   '/api/friend-awards/sounds/:key': BINARY,
+  '/api/friend-awards/images/:key': BINARY,
   '/api/friend-awards/user-sounds': PROBLEM_JSON,
   '/api/friend-awards/user-sounds/:id/audio': BINARY,
   '/api/discord/queue-pings': PROBLEM_JSON,

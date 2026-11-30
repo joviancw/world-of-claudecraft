@@ -2,6 +2,7 @@
 
 import { apiUrl } from '../client_origin';
 import { parseFriendAwardAlertSoundStatus } from '../ui/custom_award_sound_pick_status';
+import { parseFriendAwardImageFields } from '../ui/friend_award_image_url';
 import type { CustomAwardCatalogEntry } from '../world_api/deeds';
 import { coerceAwardCount, coerceMaxGrants } from './custom_award_parse';
 
@@ -41,6 +42,7 @@ function asCatalogEntry(raw: unknown): CustomAwardCatalogEntry | null {
     createdAt: r.createdAt,
     ...(alertSoundUrl ? { alertSoundUrl } : {}),
     ...(alertSoundStatus ? { alertSoundStatus } : {}),
+    ...parseFriendAwardImageFields(r),
   };
 }
 

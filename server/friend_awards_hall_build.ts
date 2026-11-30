@@ -1,6 +1,8 @@
 // Pure aggregation for the public friend-awards hall: SQL rows grouped by account,
 // sorted by award count (then account label).
 
+import type { FriendAwardImageFields } from './friend_award_image_wire';
+
 export interface FriendAwardsHallSourceRow {
   accountId: number;
   recipientName: string;
@@ -9,6 +11,7 @@ export interface FriendAwardsHallSourceRow {
   description: string;
   giverName: string;
   alertSoundStorageKey: string | null;
+  image?: FriendAwardImageFields;
   createdAt: number;
 }
 
@@ -19,6 +22,7 @@ export interface FriendAwardsHallAward {
   giverName: string;
   recipientName: string;
   alertSoundStorageKey: string | null;
+  image?: FriendAwardImageFields;
   createdAt: number;
 }
 
@@ -52,6 +56,7 @@ export function buildFriendAwardsHallEntries(
       giverName,
       recipientName,
       alertSoundStorageKey: row.alertSoundStorageKey,
+      ...(row.image ? { image: row.image } : {}),
       createdAt: row.createdAt,
     });
     entry.awardCount += 1;

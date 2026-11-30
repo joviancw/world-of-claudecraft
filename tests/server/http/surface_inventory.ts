@@ -1508,6 +1508,18 @@ export const SURFACE_INVENTORY: readonly SurfaceRoute[] = [
     limiter: 'publicReadRateLimited',
     requireOwnedExpected: REQUIRE_OWNED.publicRead,
   },
+  // Generated award art (server/friend_award_image_routes.ts): registry-only,
+  // content-addressed PNG read straight from Postgres.
+  {
+    dispatcher: DISPATCH.mainApi,
+    method: 'GET',
+    path: '/api/friend-awards/images/:key',
+    handler: 'server/friend_award_image_routes.ts imageHandler (registry-only RouteDef)',
+    contentType: BINARY,
+    authScope: AUTH_SCOPE.public,
+    limiter: 'publicReadRateLimited',
+    requireOwnedExpected: REQUIRE_OWNED.publicRead,
+  },
   // Player-made award clips (server/friend_award_user_sound_routes.ts): registry-only,
   // upload on the portrait's binary + asset-upload limiter shape, public audio read.
   {
@@ -2649,6 +2661,17 @@ export const SURFACE_INVENTORY: readonly SurfaceRoute[] = [
   // migration (the new-route rule, server/http/CLAUDE.md), so no legacy ladder
   // arm and the legacy rollback answers 404 for them by design. Both arms carry
   // content.moderate (server/admin_routes.ts).
+  // Award Image service status (server/award_image_admin_routes.ts), ops.perf.
+  {
+    dispatcher: DISPATCH.admin,
+    method: 'GET',
+    path: '/admin/api/award-images',
+    handler: 'server/award_image_admin_routes.ts statusHandler (registry-only RouteDef)',
+    contentType: PROBLEM_JSON,
+    authScope: AUTH_SCOPE.admin,
+    limiter: null,
+    requireOwnedExpected: null,
+  },
   {
     dispatcher: DISPATCH.admin,
     method: 'GET',

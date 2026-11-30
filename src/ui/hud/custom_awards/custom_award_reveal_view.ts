@@ -18,6 +18,10 @@ export interface CustomAwardRevealPayload {
   playSound: boolean;
   dedupeKey: string;
   alertSoundUrl?: string;
+  /** Generated award art; with a portrait the chip overlaps its corner. */
+  imageUrl?: string;
+  /** Art still generating: the crest stands in, in the same layout. */
+  imagePending?: boolean;
 }
 
 export function customAwardRevealDedupeKey(parts: {

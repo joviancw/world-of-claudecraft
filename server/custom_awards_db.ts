@@ -18,6 +18,11 @@ import { CUSTOM_AWARD_FEED_PAGE_SIZE } from '../src/sim/custom_award_feed_page';
 import type { CustomAwardVisibility } from '../src/sim/custom_award_visibility';
 import type { PatchScoreboardRow } from '../src/sim/patch_leaderboard';
 import { customAwardPublicWire, customAwardRowFromDb } from './custom_award_wire';
+import {
+  type FriendAwardImageFields,
+  friendAwardImageFields,
+  templateImageColumnsSql,
+} from './friend_award_image_wire';
 
 export const CUSTOM_AWARD_VISIBILITY_SQL = `(
   CASE
@@ -130,18 +135,22 @@ ORDER BY a.created_at DESC, a.id DESC
 LIMIT 200`;
 
 export const LIST_GIVER_CUSTOM_AWARDS_SQL = `
-SELECT a.id, a.title, a.description, a.created_at, r.name AS recipient_name
+SELECT a.id, a.title, a.description, a.created_at, r.name AS recipient_name,
+       ${templateImageColumnsSql('t')}
 FROM custom_awards a
 JOIN characters r ON r.id = a.recipient_character_id
+LEFT JOIN custom_award_templates t ON t.id = a.template_id
 WHERE a.giver_character_id = $1 AND NOT a.rejected
 ORDER BY a.created_at DESC, a.id DESC
 LIMIT 200`;
 
 export const LIST_GIVER_CUSTOM_AWARDS_FOR_ACCOUNT_SQL = `
-SELECT a.id, a.title, a.description, a.created_at, r.name AS recipient_name
+SELECT a.id, a.title, a.description, a.created_at, r.name AS recipient_name,
+       ${templateImageColumnsSql('t')}
 FROM custom_awards a
 JOIN characters r ON r.id = a.recipient_character_id
 JOIN characters g ON g.id = a.giver_character_id
+LEFT JOIN custom_award_templates t ON t.id = a.template_id
 WHERE g.account_id = $1 AND g.realm = $2 AND NOT a.rejected
 ORDER BY a.created_at DESC, a.id DESC
 LIMIT 200`;
@@ -181,7 +190,8 @@ SELECT r.account_id, r.name AS recipient_name,
        COALESCE(
          a.alert_sound_storage_key,
          CASE WHEN t.alert_sound_status = 'ready' THEN t.alert_sound_storage_key ELSE NULL END
-       ) AS alert_sound_storage_key
+       ) AS alert_sound_storage_key,
+       ${templateImageColumnsSql('t')}
 FROM custom_awards a
 JOIN characters r ON r.id = a.recipient_character_id
 LEFT JOIN characters g ON g.id = a.giver_character_id
@@ -231,7 +241,8 @@ SELECT a.id, a.title, a.description, a.created_at,
        COALESCE(
          a.alert_sound_storage_key,
          CASE WHEN t.alert_sound_status = 'ready' THEN t.alert_sound_storage_key ELSE NULL END
-       ) AS alert_sound_storage_key
+       ) AS alert_sound_storage_key,
+       ${templateImageColumnsSql('t')}
 FROM custom_awards a
 JOIN characters r ON r.id = a.recipient_character_id
 LEFT JOIN characters g ON g.id = a.giver_character_id
@@ -253,7 +264,8 @@ SELECT a.id, a.title, a.description, a.created_at,
        COALESCE(
          a.alert_sound_storage_key,
          CASE WHEN t.alert_sound_status = 'ready' THEN t.alert_sound_storage_key ELSE NULL END
-       ) AS alert_sound_storage_key
+       ) AS alert_sound_storage_key,
+       ${templateImageColumnsSql('t')}
 FROM custom_awards a
 JOIN characters r ON r.id = a.recipient_character_id
 LEFT JOIN characters g ON g.id = a.giver_character_id
@@ -272,6 +284,7 @@ export interface FriendAwardsHallDbRow {
   description: string;
   giverName: string;
   alertSoundStorageKey: string | null;
+  image: FriendAwardImageFields;
   createdAt: number;
 }
 
@@ -312,6 +325,7 @@ export async function listRealmFriendAwardsHallRows(
       description: pub.description,
       giverName: pub.giverName,
       alertSoundStorageKey,
+      image: friendAwardImageFields(row),
       createdAt: pub.createdAt,
     });
   }
@@ -433,6 +447,7 @@ export interface CustomAwardInboxRow {
   recipientPortraitUpdatedAt: number | null;
   createdAt: number;
   alertSoundStorageKey?: string | null;
+  image?: FriendAwardImageFields;
 }
 
 function mapCustomAwardInboxRow(r: Record<string, unknown>): CustomAwardInboxRow {
@@ -455,6 +470,7 @@ function mapCustomAwardInboxRow(r: Record<string, unknown>): CustomAwardInboxRow
     recipientPortraitUpdatedAt: portraitUpdatedAt,
     createdAt: new Date(String(r.created_at)).getTime(),
     alertSoundStorageKey,
+    image: friendAwardImageFields(r),
   };
 }
 
@@ -474,6 +490,7 @@ export interface CustomAwardGivenRow {
   description: string;
   recipientName: string;
   createdAt: number;
+  image?: FriendAwardImageFields;
 }
 
 export interface CustomAwardsStore {
@@ -589,6 +606,7 @@ export function customAwardsStore(getPool: () => Pool, realm: string): CustomAwa
         description: r.description,
         recipientName: r.recipient_name,
         createdAt: new Date(r.created_at).getTime(),
+        image: friendAwardImageFields(r),
       }));
     },
     async listGivenByAccount(accountId) {
@@ -602,6 +620,7 @@ export function customAwardsStore(getPool: () => Pool, realm: string): CustomAwa
         description: r.description,
         recipientName: r.recipient_name,
         createdAt: new Date(r.created_at).getTime(),
+        image: friendAwardImageFields(r),
       }));
     },
     async listPublicForRecipientName(recipientName) {

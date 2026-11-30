@@ -2,6 +2,7 @@
 process.env.DATABASE_URL ||= 'postgres://test:test@127.0.0.1:5433/wocc_custom_awards_routes';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { resetAwardImageConfigCache } from '../../server/award_image_config';
 import type {
   CustomAwardTemplateRow,
   CustomAwardTemplatesStore,
@@ -43,6 +44,7 @@ const ACHIEVEMENT_RULES = {
 let enabled = true;
 let calls: string[] = [];
 let templateCalls: string[] = [];
+let createOptions: Array<{ imageRequestId?: string } | undefined> = [];
 
 function fakeStore(): CustomAwardsStore {
   return {
@@ -103,6 +105,7 @@ const template: CustomAwardTemplateRow = {
   grantsUsed: 0,
   alertSoundStatus: 'ready',
   alertSoundStorageKey: null,
+  image: {},
   createdAt: 1_700_000_100,
 };
 
@@ -131,7 +134,9 @@ function fakeTemplates(): CustomAwardTemplatesStore {
       maxGrants,
       _defaultVisibility,
       max,
+      options,
     ) => {
+      createOptions.push(options);
       templateCalls.push(
         `create:${cid}:${title}:${titleKey}:${description}:${isPublic}:${maxGrants}:${max}`,
       );
@@ -183,6 +188,7 @@ beforeEach(() => {
   enabled = true;
   calls = [];
   templateCalls = [];
+  createOptions = [];
   setCustomAwardsService(null);
   configureCustomAwardsRuntime(baseRuntime());
 });
@@ -243,5 +249,42 @@ describe('POST /api/custom-awards/hide and /reject', () => {
     const r = await call('POST', '/api/custom-awards/reject', { body: { award: award.id } });
     expect(r).toEqual({ status: 200, body: { ok: true } });
     expect(calls).toEqual([`hide:${OWNER}:5:true`, `hide:${OWNER}:5:false`, `reject:${OWNER}:5`]);
+  });
+});
+
+describe('POST /api/custom-award-templates image request', () => {
+  const body = { character: MINE, title: 'Night Owl', description: 'Logged in at 3am.' };
+  const saved = { ...process.env };
+
+  afterEach(() => {
+    for (const k of ['AWARD_IMAGE_SERVICE_URL', 'AWARD_IMAGE_API_KEY']) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+    resetAwardImageConfigCache();
+  });
+
+  it('creates exactly as before when the image service is not configured', async () => {
+    delete process.env.AWARD_IMAGE_SERVICE_URL;
+    resetAwardImageConfigCache();
+    const r = await call('POST', '/api/custom-award-templates', { body });
+    expect(r).toEqual({ status: 200, body: { ok: true } });
+    expect(createOptions).toEqual([undefined]);
+  });
+
+  it('queues one image request with the create and answers without waiting on Windows', async () => {
+    // TEST-NET-1: never reachable, and the worker is not started in this test.
+    process.env.AWARD_IMAGE_SERVICE_URL = 'http://192.0.2.1:8765';
+    process.env.AWARD_IMAGE_API_KEY = 'route-test-key';
+    resetAwardImageConfigCache();
+    const t0 = Date.now();
+    const r = await call('POST', '/api/custom-award-templates', { body });
+    expect(r).toEqual({ status: 200, body: { ok: true } });
+    expect(Date.now() - t0).toBeLessThan(1_000);
+    expect(createOptions).toHaveLength(1);
+    expect(createOptions[0]?.imageRequestId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    );
+    expect(JSON.stringify(r.body)).not.toContain('route-test-key');
   });
 });

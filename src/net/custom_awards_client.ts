@@ -6,6 +6,7 @@
 
 import { apiUrl } from '../client_origin';
 import { parseCustomAwardVisibility } from '../sim/custom_award_visibility';
+import { parseFriendAwardImageFields } from '../ui/friend_award_image_url';
 import { fetchCustomAwardInbox } from './custom_award_inbox_client';
 import type {
   CustomAwardGivenView,
@@ -67,6 +68,7 @@ function asGivenView(raw: unknown): CustomAwardGivenView | null {
     description: r.description,
     recipientName: r.recipientName,
     createdAt: r.createdAt,
+    ...parseFriendAwardImageFields(r),
   };
 }
 

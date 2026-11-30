@@ -9,6 +9,7 @@ import {
   isFriendAwardSoundStorageKey,
 } from '../src/sim/friend_award_sound_key';
 import type { CustomAwardInboxRow, CustomAwardRow } from './custom_awards_db';
+import type { FriendAwardImageFields } from './friend_award_image_wire';
 
 export type CustomAwardWireRow = {
   id: number;
@@ -39,7 +40,8 @@ export function customAwardPublicWire(row: CustomAwardRow): CustomAwardWireRow {
   return { ...base, ...projected, hidden: false };
 }
 
-export type CustomAwardInboxWireRow = CustomAwardInboxRow & { alertSoundUrl?: string };
+export type CustomAwardInboxWireRow = Omit<CustomAwardInboxRow, 'image'> &
+  FriendAwardImageFields & { alertSoundUrl?: string };
 
 export function friendAwardSoundPublicUrl(storageKey: string): string | undefined {
   if (!isFriendAwardSoundStorageKey(storageKey)) return undefined;
@@ -69,6 +71,8 @@ export function customAwardInboxWire(row: CustomAwardInboxRow): CustomAwardInbox
     createdAt: row.createdAt,
   };
   if (alertSoundUrl) wire.alertSoundUrl = alertSoundUrl;
+  if (row.image?.imageUrl) wire.imageUrl = row.image.imageUrl;
+  else if (row.image?.imagePending) wire.imagePending = true;
   return wire;
 }
 

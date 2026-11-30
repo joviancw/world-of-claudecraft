@@ -10,6 +10,7 @@ export type AdminPage =
   | 'market-metrics'
   | 'usage'
   | 'tick-perf'
+  | 'award-images'
   | 'accounts'
   | 'characters'
   | 'online-players'
@@ -61,6 +62,7 @@ export const NAV_SECTIONS: readonly AdminNavSection[] = [
     items: [
       { id: 'usage', labelKey: 'nav.usage', permission: 'ops_usage.read' },
       { id: 'tick-perf', labelKey: 'nav.tickPerf', permission: 'ops.perf' },
+      { id: 'award-images', labelKey: 'nav.awardImages', permission: 'ops.perf' },
     ],
   },
   {

@@ -59,5 +59,6 @@ export function catalogRowJson(row: CustomAwardCatalogRow): Record<string, unkno
       const alertSoundUrl = friendAwardAlertSoundUrlFromStorageKey(row.alertSoundStorageKey);
       return alertSoundUrl ? { alertSoundUrl } : {};
     })(),
+    ...row.image,
   };
 }

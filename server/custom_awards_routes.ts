@@ -11,6 +11,9 @@ import type { Pool } from 'pg';
 import { catalogVisibilityIsListed } from '../src/sim/custom_award_catalog_visibility';
 import { parseCustomAwardVisibility } from '../src/sim/custom_award_visibility';
 import { getAccountPortraitVersion } from './account_portrait_db';
+import { awardImageConfig } from './award_image_config';
+import { newAwardImageRequestId } from './award_image_requests_db';
+import { nudgeAwardImageWorker } from './award_image_worker';
 import {
   bustCustomAwardCatalog,
   catalogRowJson,
@@ -133,6 +136,7 @@ function templateRowJson(row: import('./custom_award_templates_db').CustomAwardT
       );
       return alertSoundUrl ? { alertSoundUrl } : {};
     })(),
+    ...row.image,
     createdAt: row.createdAt,
   };
 }
@@ -197,7 +201,11 @@ async function listGivenHandler(ctx: Ctx): Promise<void> {
     return;
   }
   const accountId = ctxAccountId(ctx);
-  json(ctx.res, 200, { enabled: true, awards: await rt.store.listGivenByAccount(accountId) });
+  const given = await rt.store.listGivenByAccount(accountId);
+  json(ctx.res, 200, {
+    enabled: true,
+    awards: given.map(({ image, ...row }) => ({ ...row, ...image })),
+  });
 }
 
 /** GET /api/custom-awards/public?name=<character>: visible awards on a player. */
@@ -359,6 +367,7 @@ async function createTemplateHandler(ctx: Ctx): Promise<void> {
     body.max_grants ?? body.maxGrants,
     rules.maxGrantsPerTemplateCeiling,
   );
+  const imageRequestId = awardImageConfig().enabled ? newAwardImageRequestId() : undefined;
   const outcome = await rt.templates.create(
     characterId,
     draft.title,
@@ -368,6 +377,7 @@ async function createTemplateHandler(ctx: Ctx): Promise<void> {
     maxGrants,
     defaultVisibility,
     rules.maxTemplatesPerOwner,
+    imageRequestId ? { imageRequestId } : undefined,
   );
   if (outcome.kind === 'duplicate')
     return json(ctx.res, 409, {
@@ -378,6 +388,7 @@ async function createTemplateHandler(ctx: Ctx): Promise<void> {
     return json(ctx.res, 409, { error: 'template cap', code: 'custom_award.template_cap' });
   bustCustomAwardCatalog();
   enqueueTemplateSoundPick(rt.templates, outcome.id, draft.title, draft.description);
+  if (imageRequestId) nudgeAwardImageWorker();
   json(ctx.res, 200, { ok: true });
 }
 
@@ -576,6 +587,7 @@ async function issueTemplateHandler(ctx: Ctx): Promise<void> {
     recipientAccountId: result.recipientAccountId,
     recipientPortraitUpdatedAt,
     ...(alertSoundUrl ? { alertSoundUrl } : {}),
+    ...template.image,
   });
 }
 

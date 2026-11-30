@@ -4,6 +4,7 @@ import {
 } from '../game/friend_award_alert_preview';
 import { customAwardSlotsLabel } from './custom_award_slots_label';
 import { esc } from './esc';
+import { createFriendAwardArt } from './friend_award_art';
 import { formatDateTime, t } from './i18n';
 
 export interface FriendAwardHallDetail {
@@ -15,6 +16,8 @@ export interface FriendAwardHallDetail {
   giverName: string;
   createdAt?: number;
   alertSoundUrl?: string;
+  imageUrl?: string;
+  imagePending?: boolean;
 }
 
 export interface FriendAwardCatalogDetail {
@@ -28,6 +31,8 @@ export interface FriendAwardCatalogDetail {
   exhausted: boolean;
   recipients?: readonly string[];
   alertSoundUrl?: string;
+  imageUrl?: string;
+  imagePending?: boolean;
 }
 
 export type FriendAwardDetailPayload = FriendAwardHallDetail | FriendAwardCatalogDetail;
@@ -136,7 +141,9 @@ export function openFriendAwardDetailDialog(
     { once: true },
   );
 
-  card.append(title, body, closeBtn);
+  const art = createFriendAwardArt(doc, payload, 'detail', soundBase);
+  if (art) card.append(title, art, body, closeBtn);
+  else card.append(title, body, closeBtn);
   backdrop.append(card);
   doc.body.append(backdrop);
   open = true;
@@ -159,6 +166,7 @@ export function findHallAwardDetail(
           giverName: a.giverName,
           createdAt: a.createdAt,
           ...(a.alertSoundUrl ? { alertSoundUrl: a.alertSoundUrl } : {}),
+          ...(a.imageUrl ? { imageUrl: a.imageUrl } : {}),
         };
       }
     }

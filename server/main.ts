@@ -3791,6 +3791,13 @@ export async function startServer(): Promise<http.Server> {
   } catch (err) {
     console.warn('[friend_award_sound] resume at boot failed:', err);
   }
+  try {
+    const { startAwardImageWorker } = await import('./award_image_worker');
+    const { bustCustomAwardCatalog } = await import('./custom_award_catalog_cache');
+    startAwardImageWorker(() => pool, REALM, bustCustomAwardCatalog);
+  } catch (err) {
+    console.warn('[award-image] worker start failed:', err);
+  }
   const orphans = await closeOrphanSessions();
   if (orphans > 0) console.log(`closed ${orphans} orphaned play session(s) from a previous run`);
   await pruneApplePendingLogins(pool);

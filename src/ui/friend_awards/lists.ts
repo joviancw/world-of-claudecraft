@@ -2,6 +2,7 @@
 // and plays its clip) and the awards this giver handed out.
 
 import { esc } from '../esc';
+import { friendAwardArtHtml } from '../friend_award_art';
 import {
   type FriendAwardHallDetail,
   openFriendAwardDetailDialog,
@@ -53,6 +54,7 @@ function renderEarned(panel: HTMLElement, host: FriendAwardsHubHost, rows: Inbox
     .map(
       (row) =>
         `<button type="button" class="fa-mine-row fa-mine-row--clickable" data-earned-id="${row.id}">` +
+        friendAwardArtHtml(row, 'row') +
         esc(
           t('friendAwards.mineRow', {
             title: row.title,
@@ -77,6 +79,8 @@ function renderEarned(panel: HTMLElement, host: FriendAwardsHubHost, rows: Inbox
         giverName: row.giverName,
         createdAt: row.createdAt,
         ...(row.alertSoundUrl ? { alertSoundUrl: row.alertSoundUrl } : {}),
+        ...(row.imageUrl ? { imageUrl: row.imageUrl } : {}),
+        ...(row.imagePending ? { imagePending: true } : {}),
       },
     ]),
   );
@@ -121,6 +125,7 @@ function renderGiven(panel: HTMLElement, given: GivenRows): void {
       .map(
         (row) =>
           `<div class="fa-mine-row">` +
+          friendAwardArtHtml(row, 'row') +
           esc(
             t('hudChrome.customAward.givenTo', {
               name: row.recipientName,

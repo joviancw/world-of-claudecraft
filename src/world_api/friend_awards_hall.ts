@@ -8,6 +8,8 @@ export interface FriendAwardsHallAward {
   recipientName: string;
   createdAt: number;
   alertSoundUrl?: string;
+  /** Generated award art (same-origin path). */
+  imageUrl?: string;
 }
 
 export interface FriendAwardsHallEntry {
