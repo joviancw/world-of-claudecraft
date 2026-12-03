@@ -43,11 +43,11 @@ import type { ArenaFormat } from '../src/sim/types';
 import type {
   DeedsLeaderboardEntry,
   DeedsLeaderboardSelf,
-  PatchLeaderboardEntry,
   DevLeaderboardEntry,
   GuildLeaderboardEntry,
   GuildLeaderboardPage,
   LeaderboardEntry,
+  PatchLeaderboardEntry,
 } from '../src/world_api';
 import type { AccountLedgerKeys } from './account_ledger_db';
 import { accountLedgerKeysFor } from './account_ledger_keys_cache';
@@ -68,16 +68,17 @@ import { type RecentDeedRow, recentDeedsForCharacter } from './deeds_db';
 // barrels drag routes.ts and its load-time middleware construction into this
 // module's graph, which partial db mocks in tests cannot serve.
 import { epicEnabled } from './epic/config';
-import { privateRealmMembershipGearAdvert } from './private_realm_config';
 import { type GuildBoardPresence, guildBoardPresence } from './guild_board_presence';
 import { requireAccount } from './http/middleware/require_account';
 import type { Ctx, RouteDef } from './http/types';
 import { json } from './http_util';
 import type { LiveReportTarget } from './moderation_db';
+import { privateRealmMembershipGearAdvert } from './private_realm_config';
 import { recordUsageMetric } from './provider_usage';
 import { guildBoardPresenceRateLimited, publicReadRateLimited } from './ratelimit';
 import { REALM, REALM_DIRECTORY } from './realm';
 import { steamEnabled } from './steam/config';
+import type { WebPlayLaunchStatusArm } from './web_play_launch';
 
 // ---------------------------------------------------------------------------
 // Named constants (single source of truth for the query decoders + fixed args).
@@ -182,6 +183,8 @@ export interface LeaderboardRuntime {
   publicOrigin(req: http.IncomingMessage): string;
   /** Map a lifetime-XP rank read to the sheet's rank shape (main.ts toSheetRank). */
   toSheetRank(rank: { rank: number; total: number } | null): SheetRank | null;
+  /** Website shell play gate snapshot for /api/status (null omits the arm). */
+  webPlayLaunchStatusArm(): Promise<WebPlayLaunchStatusArm | null>;
 }
 
 let runtime: LeaderboardRuntime | null = null;
@@ -807,6 +810,10 @@ async function statusHandler(ctx: Ctx): Promise<void> {
     private_realm: process.env.PRIVATE_REALM === '1',
     // Stock realms omit this arm (the client reads absent as false).
     ...(privateRealmMembershipGearAdvert() ? { private_realm_membership_gear: true } : {}),
+    ...(await (async (): Promise<Record<string, WebPlayLaunchStatusArm>> => {
+      const webPlay = await rt.webPlayLaunchStatusArm();
+      return webPlay ? { web_play: webPlay } : {};
+    })()),
   });
 }
 

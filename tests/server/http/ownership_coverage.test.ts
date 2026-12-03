@@ -738,6 +738,12 @@ describe('internal secret-gate mounting sweep: every /internal route is gated', 
       startRestartCountdown: vi.fn(
         () => ({ started: true }) as ReturnType<InternalRuntime['startRestartCountdown']>,
       ),
+      webPlayGateActive: vi.fn(() => false),
+      startWebPlayCountdown: vi.fn(async () => ({
+        started: true,
+        active: true,
+        unlock_at_ms: Date.now() + 60_000,
+      })),
     });
   });
 

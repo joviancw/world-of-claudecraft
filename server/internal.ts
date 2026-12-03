@@ -42,6 +42,7 @@ import {
 } from './discord_queue_pops';
 import { drainRelay, type QueuedRelay, requeueRelay } from './discord_relay';
 import type { GameServer } from './game';
+import { withBody } from './http/middleware/body';
 import {
   DASHBOARD_SECRET_ENV,
   DASHBOARD_SECRET_HEADER,
@@ -53,6 +54,7 @@ import {
 } from './http/middleware/require_internal_secret';
 import type { Ctx, RouteDef, RouteHandler, RouteMeta } from './http/types';
 import { json, readBody } from './http_util';
+import { parseWebPlayCountdownDurationSeconds } from './web_play_launch';
 import type { WocMarketService, WocStuckCustodyReadout } from './woc_market';
 
 function ok(res: http.ServerResponse, data: unknown): void {
@@ -87,6 +89,28 @@ export async function handleInternalApi(
     const status = game.startRestartCountdown();
     if (!status.started) return fail(res, 409, 'restart countdown already active', status);
     return ok(res, status);
+  }
+
+  if (url.pathname === '/internal/web-play-countdown') {
+    if (req.method !== 'POST') return fail(res, 404, 'unknown endpoint');
+    const expected = process.env.RESTART_COUNTDOWN_SECRET ?? '';
+    if (!expected) return fail(res, 404, 'unknown endpoint');
+    const actual = String(req.headers['x-woc-deploy-secret'] ?? '');
+    if (!secretsMatch(actual, expected)) return fail(res, 401, 'not authenticated');
+    if (!game.webPlayGateActive()) return fail(res, 404, 'unknown endpoint');
+    let body: unknown;
+    try {
+      body = await readBody(req);
+    } catch {
+      return fail(res, 400, 'json.malformed');
+    }
+    const parsed = parseWebPlayCountdownDurationSeconds(body);
+    if (!parsed.ok) return fail(res, 400, parsed.error);
+    const status = await game.startWebPlayCountdown(parsed.durationSeconds);
+    if (!status.started) {
+      return fail(res, 409, 'web play countdown already active', status);
+    }
+    return ok(res, { started: true, unlock_at_ms: status.unlock_at_ms });
   }
 
   if (url.pathname.startsWith('/internal/discord/')) {
@@ -828,7 +852,10 @@ function sanitizeVoiceMember(m: unknown): {
 // The game-loop side effect the restart-countdown handler needs, injected at
 // boot by main.ts (configureInternalRuntime(game)) so this module never
 // imports the live GameServer instance.
-export type InternalRuntime = Pick<GameServer, 'startRestartCountdown'>;
+export type InternalRuntime = Pick<
+  GameServer,
+  'startRestartCountdown' | 'startWebPlayCountdown' | 'webPlayGateActive'
+>;
 
 let internalRuntime: InternalRuntime | null = null;
 
@@ -966,6 +993,25 @@ export const routes: RouteDef[] = [
         return fail(ctx.res, 409, 'restart countdown already active', status);
       }
       return ok(ctx.res, status);
+    },
+  },
+  {
+    method: 'POST',
+    path: '/internal/web-play-countdown',
+    surface: 'internal',
+    meta: INTERNAL_META,
+    middleware: [deployGate, withBody()],
+    handler: async (ctx) => {
+      if (!useInternalRuntime().webPlayGateActive()) {
+        return fail(ctx.res, 404, 'unknown endpoint');
+      }
+      const parsed = parseWebPlayCountdownDurationSeconds(ctx.body);
+      if (!parsed.ok) return fail(ctx.res, 400, parsed.error);
+      const status = await useInternalRuntime().startWebPlayCountdown(parsed.durationSeconds);
+      if (!status.started) {
+        return fail(ctx.res, 409, 'web play countdown already active', status);
+      }
+      return ok(ctx.res, { started: true, unlock_at_ms: status.unlock_at_ms });
     },
   },
   {

@@ -736,11 +736,12 @@ same shadowing the distinct filename exists to prevent, reached through `CHROME_
 instead of the desktop-file ID.
 
 The repoint is needed at all because Electron resolves the name it hands `xdg-settings` from
-that variable, and with no `desktopName` in `package.json` the name it infers comes from
-`app.name` (`World of ClaudeCraft.desktop`), which matches no file on disk. The deb's basename
-MUST keep tracking `executableName`: `tests/electron_linux_url_handler.test.ts` derives it from
-`package.json` `name` AND pins that no `executableName` / `desktopName` override exists, so
-either kind of rename fails there rather than silently breaking Discord login.
+that variable. Root `package.json` `desktopName` is set to the deb basename with
+`linux.syncDesktopName: true` so WM_CLASS matches the `.desktop` entry; CHROME_DESKTOP still
+must name a file that exists on disk. The deb's basename MUST keep tracking
+`executableName`: `tests/electron_linux_url_handler.test.ts` derives it from `package.json`
+`name`, pins `desktopName` to that basename, and pins that no `executableName` override
+exists, so a rename fails there rather than silently breaking Discord login.
 
 Deliberate narrowings worth knowing before changing any of it:
 - `CHROME_DESKTOP` is set only when the entry actually exists on disk (ours or the
@@ -768,10 +769,9 @@ Deliberate narrowings worth knowing before changing any of it:
   association survived: another app can claim the scheme and a desktop environment can reset
   `mimeapps.list`, and without the re-assert that breaks Discord login permanently with no
   relaunch that recovers it.
-- Not `app.setDesktopName()`, the public API for the same value: it also drives the
-  Wayland app id and X11 `WM_CLASS`, which electron-builder independently writes as
-  `StartupWMClass` from `productName`. Changing one without the other breaks the
-  window-to-launcher association that works today.
+- Not `app.setDesktopName()` at runtime: packaging sets `desktopName` +
+  `syncDesktopName` instead so the Wayland app id, X11 `WM_CLASS`, and `StartupWMClass`
+  stay aligned.
 
 An AppImageLauncher user ends up with two entries (theirs, `appimagekit_*.desktop`, plus
 ours); ours takes the scheme default, which is the working one. All of it is best-effort:

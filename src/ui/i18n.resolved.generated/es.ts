@@ -13845,6 +13845,13 @@ export const es: EnTranslations = {
     "friendAwardsHallTitle": "Friend awards hall",
     "friendAwardsHallDesc": "Accounts ranked by friend awards earned on this realm."
   },
+  "shellLaunch": {
+    "loginStoryHeadline": "Log in and start uploading your patches in Friend Awards.",
+    "awardsOnlyLead": "Create accounts, sign in, and pass out Friend Awards. Play and Download unlock when the countdown finishes.",
+    "countdown": "Play unlocks in {time}",
+    "countdownLive": "Play is unlocked. Jump in!",
+    "finaleGo": "GO!"
+  },
   "gamingWeekend": {
     "newsHeadline": "Boyz, Welcome to Gaming Weekend!",
     "newsLead": "I'm so happy you are here for this gaming weekend. You showed up, and that is what this whole thing is about.",

@@ -21,6 +21,7 @@ import { questStrings } from './quests';
 import { referralCardStrings } from './referral_cards';
 import { seasonalStrings } from './seasonal';
 import { shellStrings } from './shell';
+import { shellLaunchStrings } from './shell_launch';
 
 export { abilityStrings, classAbilityNames } from './abilities';
 export { apiErrorStrings } from './api_error';
@@ -357,6 +358,7 @@ export const en = {
     friendAwardsHallTitle: 'Friend awards hall',
     friendAwardsHallDesc: 'Accounts ranked by friend awards earned on this realm.',
   },
+  shellLaunch: shellLaunchStrings.en,
   gamingWeekend: {
     newsHeadline: 'Boyz, Welcome to Gaming Weekend!',
     newsLead:
@@ -394,7 +396,8 @@ export const en = {
     tabHall: 'Hall',
     availableDesc:
       'Public achievements you have not earned yet and that still have grant slots on this realm.',
-    availableEmpty: 'Nothing left to chase: you earned every listed achievement or they are fully claimed.',
+    availableEmpty:
+      'Nothing left to chase: you earned every listed achievement or they are fully claimed.',
     availableGuestHint: 'Sign in to hide achievements you already earned.',
     detailOpen: 'View details for {title}',
     detailClose: 'Close',
@@ -425,8 +428,7 @@ export const en = {
     inboxToastAction: 'View',
     activityToast: '{recipient} earned {title} from {giver}',
     portraitUpload: 'Upload portrait',
-    portraitUploadHelp:
-      'Square PNG or JPEG. Any size is resized to 256 pixels for friend awards.',
+    portraitUploadHelp: 'Square PNG or JPEG. Any size is resized to 256 pixels for friend awards.',
     portraitSaved: 'Portrait saved.',
     portraitFailed: 'Portrait could not be saved.',
     portraitNone: 'No portrait uploaded yet.',
@@ -506,7 +508,7 @@ export const en = {
     serverOnline: 'Online',
     serverOffline: 'Offline',
     play: 'Play',
-    playAria: 'Play World of ClaudeCraft',
+    playAria: 'Play World of Joviancraft',
     // The Play button while a first visit's game client downloads, then boots.
     playLoading: 'Loading',
     playStarting: 'Starting',

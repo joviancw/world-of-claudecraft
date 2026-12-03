@@ -9329,8 +9329,8 @@ export const en: EnTranslations = {
     }
   },
   "guide": {
-    "brand": "World of ClaudeCraft",
-    "brandShort": "ClaudeCraft",
+    "brand": "World of Joviancraft",
+    "brandShort": "Joviancraft",
     "tagline": "A classic-style MMO you play free in your browser.",
     "skipToContent": "Skip to main content",
     "loading": "Loading...",
@@ -9407,7 +9407,7 @@ export const en: EnTranslations = {
       "github": "Source on GitHub",
       "discord": "Join the Discord",
       "communityWiki": "Community Wiki",
-      "rights": "World of ClaudeCraft",
+      "rights": "World of Joviancraft",
       "linksLabel": "Play and community links",
       "guidesLabel": "Player guides",
       "guideFree": "Free MMORPGs",
@@ -9439,7 +9439,7 @@ export const en: EnTranslations = {
     },
     "home": {
       "eyebrow": "Classic-style browser MMO",
-      "title": "World of ClaudeCraft",
+      "title": "World of Joviancraft",
       "subtitle": "Explore the world, take on quests, and tackle dungeons with friends.",
       "ctaPlay": "Play Now",
       "ctaLearn": "How to Play",
@@ -13845,6 +13845,13 @@ export const en: EnTranslations = {
     "friendAwardsHallTitle": "Friend awards hall",
     "friendAwardsHallDesc": "Accounts ranked by friend awards earned on this realm."
   },
+  "shellLaunch": {
+    "loginStoryHeadline": "Log in and start uploading your patches in Friend Awards.",
+    "awardsOnlyLead": "Create accounts, sign in, and pass out Friend Awards. Play and Download unlock when the countdown finishes.",
+    "countdown": "Play unlocks in {time}",
+    "countdownLive": "Play is unlocked. Jump in!",
+    "finaleGo": "GO!"
+  },
   "gamingWeekend": {
     "newsHeadline": "Boyz, Welcome to Gaming Weekend!",
     "newsLead": "I'm so happy you are here for this gaming weekend. You showed up, and that is what this whole thing is about.",
@@ -13984,7 +13991,7 @@ export const en: EnTranslations = {
     "serverOnline": "Online",
     "serverOffline": "Offline",
     "play": "Play",
-    "playAria": "Play World of ClaudeCraft",
+    "playAria": "Play World of Joviancraft",
     "playLoading": "Loading",
     "playStarting": "Starting",
     "serverLabel": "Choose your world",
@@ -15476,14 +15483,14 @@ export const en: EnTranslations = {
     "parseService": "WoC Parse Service"
   },
   "seo": {
-    "title": "World of ClaudeCraft: Classic-Style Web MMO",
-    "description": "Play World of ClaudeCraft, a free browser MMO. Explore, complete quests, and run dungeons with friends. No download required.",
+    "title": "World of Joviancraft: Classic-Style Web MMO",
+    "description": "Play World of Joviancraft, a free browser MMO. Explore, complete quests, and run dungeons with friends. No download required.",
     "genre": "MMORPG",
     "playMode": "Multiplayer",
     "applicationCategory": "Game",
     "operatingSystem": "Web browser",
-    "officialLabel": "Official World of ClaudeCraft website",
-    "officialBody": "The official home of World of ClaudeCraft. Play online, read the wiki, and find community links here."
+    "officialLabel": "Official World of Joviancraft website",
+    "officialBody": "The official home of World of Joviancraft. Play online, read the wiki, and find community links here."
   },
   "a11y": {
     "goHome": "Go to homepage",
@@ -15491,9 +15498,9 @@ export const en: EnTranslations = {
     "mainNavigation": "Main navigation",
     "languageSelection": "Language selection",
     "characterActions": "Character actions",
-    "githubProject": "Open the World of ClaudeCraft GitHub project",
-    "discordCommunity": "Join the World of ClaudeCraft Discord community",
-    "donateProject": "Donate to support World of ClaudeCraft"
+    "githubProject": "Open the World of Joviancraft GitHub project",
+    "discordCommunity": "Join the World of Joviancraft Discord community",
+    "donateProject": "Donate to support World of Joviancraft"
   },
   "entryGuard": {
     "title": "Graphics lowered",
@@ -15592,16 +15599,16 @@ export const en: EnTranslations = {
     "notify": {
       "updateReadyTitle": "Update {version} is ready",
       "updateReadyTitleNoVersion": "Update is ready",
-      "updateReadyBody": "Restart World of ClaudeCraft to apply the update.",
+      "updateReadyBody": "Restart World of Joviancraft to apply the update.",
       "partyInviteTitle": "Party invite",
       "partyInviteBody": "{name} invited you to a party."
     },
     "crash": {
-      "title": "World of ClaudeCraft",
+      "title": "World of Joviancraft",
       "body": "The game view stopped working. Reload it?",
       "reload": "Reload",
       "quit": "Quit",
-      "fatalBody": "World of ClaudeCraft hit an unexpected error and needs to close."
+      "fatalBody": "World of Joviancraft hit an unexpected error and needs to close."
     },
     "hostDiag": {
       "saveTitle": "Save system report",
@@ -15768,11 +15775,11 @@ export const en: EnTranslations = {
     "iosStandaloneDetail": "You are in home-screen fullscreen mode. Keep the device in landscape.",
     "iosInstallDetail": "For true fullscreen on iPhone or iPad, install this page to your Home Screen first.",
     "iosShareStep": "In Safari, tap Share, then Add to Home Screen.",
-    "iosOpenStep": "Open World of ClaudeCraft from the new Home Screen icon.",
+    "iosOpenStep": "Open World of Joviancraft from the new Home Screen icon.",
     "androidStandaloneDetail": "You are in fullscreen app mode. Keep the device in landscape.",
     "androidInstallDetail": "For fullscreen on Android, install this page or add it to your Home screen first.",
     "androidInstallStep": "In Chrome, tap the menu, then Install app or Add to Home screen.",
-    "androidOpenStep": "Open World of ClaudeCraft from the new icon.",
+    "androidOpenStep": "Open World of Joviancraft from the new icon.",
     "otherStandaloneDetail": "Keep your device in landscape fullscreen.",
     "otherInstallDetail": "Install or add this page to your Home screen for the best fullscreen mobile experience."
   },
@@ -15788,8 +15795,8 @@ export const en: EnTranslations = {
     "confirm": "Continue"
   },
   "serverUnavailable": {
-    "title": "World of ClaudeCraft - World Unavailable",
-    "logoAlt": "World of ClaudeCraft",
+    "title": "World of Joviancraft - World Unavailable",
+    "logoAlt": "World of Joviancraft",
     "eyebrow": "World maintenance",
     "heading": "The world is temporarily unavailable.",
     "body": "We are restarting the game service and expect Claudemoon to return shortly. This page will keep checking automatically.",

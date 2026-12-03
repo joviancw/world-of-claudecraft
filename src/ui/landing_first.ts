@@ -38,11 +38,17 @@ import { loadingCurtainFadeMs } from '../game/ui_effects_profile';
 import { startSitePresence } from '../site_presence';
 import { liftBootSplashWhenReady } from './boot_splash';
 import { BOOT_SPLASH_OWNED_EVENT } from './boot_splash_core';
+import { syncCommerceChromeFromPrivateRealmAdvert } from './commerce_chrome_policy';
 import { LANDING_PHONE_TOUCH_QUERY, landingTouchInterface } from './landing_first_core';
 import { loadProjectStats, type ProjectStats } from './project_stats';
-import { syncCommerceChromeFromPrivateRealmAdvert } from './commerce_chrome_policy';
 import { syncSteamWishlistVisibility } from './steam_wishlist';
 import { hydrateIcons } from './ui_icons';
+import {
+  applyWebPlayLaunchChrome,
+  createWebPlayLaunchPoller,
+  type WebPlayLaunchPollerStop,
+  type WebPlayLaunchView,
+} from './web_play_launch_gate';
 
 /** On the control whose action is waiting for the client; drives its busy styling. */
 export const LANDING_BOOTING_ATTR = 'data-landing-booting';
@@ -378,16 +384,29 @@ export function runLandingFirst(startGame: () => Promise<unknown>): () => void {
   void loadProjectStats(fetchProjectStats);
   // Landing mode only runs on the website, which has no Steam bridge to ask.
   void syncSteamWishlistVisibility(false);
+  const fetchLandingStatus = async (): Promise<Record<string, unknown>> => {
+    const res = await fetch(apiUrl('/api/status'), { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) throw new Error('status fetch failed');
+    return (await res.json()) as Record<string, unknown>;
+  };
   void syncCommerceChromeFromPrivateRealmAdvert(async () => {
     try {
-      const res = await fetch(apiUrl('/api/status'), { signal: AbortSignal.timeout(3000) });
-      if (!res.ok) return false;
-      const data = (await res.json()) as { private_realm?: boolean };
+      const data = await fetchLandingStatus();
       return data.private_realm === true;
     } catch {
       return false;
     }
   });
+  let stopWebPlayLaunchPoller: WebPlayLaunchPollerStop | null = null;
+  const applyLandingWebPlay = (view: WebPlayLaunchView) => {
+    applyWebPlayLaunchChrome({ phase: view.phase, unlockAtMs: view.unlock_at_ms });
+  };
+  stopWebPlayLaunchPoller = createWebPlayLaunchPoller(
+    fetchLandingStatus,
+    applyLandingWebPlay,
+    undefined,
+    applyLandingWebPlay,
+  );
   captureFirstTouch();
   startSitePresence('home');
   trackCommunityLinkClicks();
@@ -534,6 +553,7 @@ export function runLandingFirst(startGame: () => Promise<unknown>): () => void {
 
   return () => {
     disposed = true;
+    stopWebPlayLaunchPoller?.();
     stopHolding();
     cancelArt?.();
     for (const type of START_EVENTS) document.removeEventListener(type, start, true);

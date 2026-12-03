@@ -3,7 +3,7 @@
 import './env';
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
-import * as http from 'node:http';
+import type * as http from 'node:http';
 import * as path from 'node:path';
 import { pipeline } from 'node:stream';
 import { WebSocketServer } from 'ws';
@@ -18,19 +18,19 @@ import {
   paginateDevLeaderboard,
   paginateLeaderboard,
 } from '../src/sim/leaderboard_page';
+import { buildPatchLeaderboardEntries } from '../src/sim/patch_leaderboard';
 import { settleAllWorldPvpSpoils } from '../src/sim/pvp/world_pvp_spoils';
 import { Sim } from '../src/sim/sim';
 import type { PlayerClass } from '../src/sim/types';
 import { virtualLevel } from '../src/sim/types';
-import { buildPatchLeaderboardEntries } from '../src/sim/patch_leaderboard';
 import { WORLD_SEED } from '../src/sim/world_seed';
 import {
   type DeedsLeaderboardEntry,
   type DeedsLeaderboardSelf,
   type GuildLeaderboardEntry,
   type LeaderboardEntry,
-  type PatchLeaderboardEntry,
   ONLINE_WORLD_AUTH_TYPE,
+  type PatchLeaderboardEntry,
 } from '../src/world_api';
 import {
   configureAccountRuntime,
@@ -46,8 +46,8 @@ import {
   handleAccountMarketing,
   handleAccountPasswordForgot,
   handleAccountPasswordReset,
-  handleAccountSetEmail,
   handleAccountSetAlias,
+  handleAccountSetEmail,
   handleAccountSetInitialEmail,
   handleAccountSetInitialPassword,
   handleAccountWhoami,
@@ -116,12 +116,6 @@ import {
   warmUsernameBanlist,
 } from './auth';
 import { configureAuthRuntime } from './auth_routes';
-import { onCustomAwardChanged } from './custom_award_changes';
-import { setCustomAwardsService } from './custom_awards_bridge';
-import { customAwardsStore, listPublicCustomAwardsForRecipients } from './custom_awards_db';
-import { privateRealmMembershipGearAdvert, privateRealmRules } from './private_realm_config';
-import { privateRealmMembershipGranted } from './private_realm_membership';
-import { emailMissingForClient, resolveSignupEmail } from './signup_email_policy';
 import { createBackgroundDbGate } from './background_db_gate';
 import { computeBankBonus } from './bank_entitlements';
 import { BANK_LEDGER_SHUTDOWN_DRAIN_MS, bankLedgerIdle, bankLedgerTailStats } from './bank_ledger';
@@ -171,6 +165,9 @@ import { claudiumSpendDetailed } from './claudium_proxy';
 import { configureCommunityTestAccounts } from './community_test_accounts';
 import { craftRollEventsIdle } from './craft_roll_events';
 import { pruneCraftRollEventsBatch } from './craft_roll_events_db';
+import { onCustomAwardChanged } from './custom_award_changes';
+import { setCustomAwardsService } from './custom_awards_bridge';
+import { customAwardsStore, listPublicCustomAwardsForRecipients } from './custom_awards_db';
 import {
   bustDailyRewardBoardCache,
   bustDailyRewardWinnersCache,
@@ -402,6 +399,8 @@ import {
 } from './play_session_retention_db';
 import { cardUploadContentLengthTooLarge, handleCardRoutes, handleCardUpload } from './player_card';
 import { prunePlayerActivityDailyBatch } from './player_metrics_db';
+import { privateRealmMembershipGearAdvert, privateRealmRules } from './private_realm_config';
+import { privateRealmMembershipGranted } from './private_realm_membership';
 import { handleAvatar, handleCharacterSitemap, handleProfilePage } from './profile_page';
 import { progressEventsIdle } from './progress_events';
 import { pruneFtueEventsBatch, pruneLevelUpEventsBatch } from './progress_events_db';
@@ -437,6 +436,7 @@ import { createRetentionSweep, RETENTION_SWEEP_BATCH_SIZE } from './retention_sw
 import { resolveSfxOverlayFile } from './sfx_overlay';
 import { createShutdownHandler } from './shutdown_lifecycle';
 import { captureSignupContext, parseSignupProfile } from './signup_attribution';
+import { emailMissingForClient, resolveSignupEmail } from './signup_email_policy';
 import { handleSitePresenceHeartbeat } from './site_presence';
 import { adminRolesForAccount } from './staff_db';
 import {
@@ -493,6 +493,7 @@ import {
   handleWalletUnlink,
 } from './wallet';
 import { allowedCorsOrigin, isWebClientRequest } from './web_login_guard';
+import { webPlayLaunchStatusArm } from './web_play_launch';
 import {
   bustWocAuthGuardAccount,
   configureWocAuthGuardCache,
@@ -2354,6 +2355,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse): P
       });
     }
     if (req.method === 'GET' && url === '/api/status') {
+      await liveGame().loadWebPlayLaunchFromDb();
       // steam.enabled is the capability advert clients read before rendering any
       // Steam / Epic link UI. HARDCODED false on the legacy ladder: those surfaces
       // exist only as RouteDefs (server/steam/routes.ts, server/epic/routes.ts),
@@ -2390,6 +2392,14 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse): P
         private_realm: process.env.PRIVATE_REALM === '1',
         // Stock realms omit this arm (the client reads absent as false).
         ...(privateRealmMembershipGearAdvert() ? { private_realm_membership_gear: true } : {}),
+        ...((): Record<string, { locked: boolean; unlock_at_ms?: number }> => {
+          const webPlay = webPlayLaunchStatusArm(
+            liveGame().webPlayGateActive(),
+            liveGame().getWebPlayUnlockAtMs(),
+            Date.now(),
+          );
+          return webPlay ? { web_play: webPlay } : {};
+        })(),
       });
     }
     // Dev-only world-loop perf profile (per-phase tick p95/max), for the load
@@ -3026,6 +3036,14 @@ configureLeaderboardRuntime({
   releasesMaxLimit: RELEASES_SIZE,
   publicOrigin,
   toSheetRank,
+  webPlayLaunchStatusArm: async () => {
+    await liveGame().loadWebPlayLaunchFromDb();
+    return webPlayLaunchStatusArm(
+      liveGame().webPlayGateActive(),
+      liveGame().getWebPlayUnlockAtMs(),
+      Date.now(),
+    );
+  },
 });
 
 // Inject the main.ts runtime the Thornhollow Fields ladder handler
@@ -3810,6 +3828,7 @@ export async function startServer(): Promise<http.Server> {
   await pruneApplePendingLogins(pool);
   await game.loadMarket();
   await game.loadMail();
+  await game.loadWebPlayLaunchFromDb();
   // Guild bank books boot-load BEFORE listen() below, so every non-oversized
   // guild's book is live before any player can join (Guild Bank Phase 3: this
   // releases the deliberately silent-inert Phase 2 wire).

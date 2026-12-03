@@ -230,7 +230,12 @@ export const pending: Record<string, readonly string[]> = {
     "hudChrome.realmBuilder.friendAwardPastTitle",
     "hudChrome.realmBuilder.friendAwardPlaceholderHint",
     "hudChrome.realmBuilder.friendAwardTitle",
-    "nav.friendAwards"
+    "nav.friendAwards",
+    "shellLaunch.awardsOnlyLead",
+    "shellLaunch.countdown",
+    "shellLaunch.countdownLive",
+    "shellLaunch.finaleGo",
+    "shellLaunch.loginStoryHeadline"
   ],
   "es_ES": [
     "apiError.account.alias_invalid",
@@ -453,7 +458,12 @@ export const pending: Record<string, readonly string[]> = {
     "hudChrome.realmBuilder.friendAwardPastTitle",
     "hudChrome.realmBuilder.friendAwardPlaceholderHint",
     "hudChrome.realmBuilder.friendAwardTitle",
-    "nav.friendAwards"
+    "nav.friendAwards",
+    "shellLaunch.awardsOnlyLead",
+    "shellLaunch.countdown",
+    "shellLaunch.countdownLive",
+    "shellLaunch.finaleGo",
+    "shellLaunch.loginStoryHeadline"
   ],
   "fr_FR": [
     "apiError.account.alias_invalid",
@@ -676,7 +686,12 @@ export const pending: Record<string, readonly string[]> = {
     "hudChrome.realmBuilder.friendAwardPastTitle",
     "hudChrome.realmBuilder.friendAwardPlaceholderHint",
     "hudChrome.realmBuilder.friendAwardTitle",
-    "nav.friendAwards"
+    "nav.friendAwards",
+    "shellLaunch.awardsOnlyLead",
+    "shellLaunch.countdown",
+    "shellLaunch.countdownLive",
+    "shellLaunch.finaleGo",
+    "shellLaunch.loginStoryHeadline"
   ],
   "fr_CA": [
     "apiError.account.alias_invalid",
@@ -899,7 +914,12 @@ export const pending: Record<string, readonly string[]> = {
     "hudChrome.realmBuilder.friendAwardPastTitle",
     "hudChrome.realmBuilder.friendAwardPlaceholderHint",
     "hudChrome.realmBuilder.friendAwardTitle",
-    "nav.friendAwards"
+    "nav.friendAwards",
+    "shellLaunch.awardsOnlyLead",
+    "shellLaunch.countdown",
+    "shellLaunch.countdownLive",
+    "shellLaunch.finaleGo",
+    "shellLaunch.loginStoryHeadline"
   ],
   "en_CA": [],
   "it_IT": [
@@ -1123,7 +1143,12 @@ export const pending: Record<string, readonly string[]> = {
     "hudChrome.realmBuilder.friendAwardPastTitle",
     "hudChrome.realmBuilder.friendAwardPlaceholderHint",
     "hudChrome.realmBuilder.friendAwardTitle",
-    "nav.friendAwards"
+    "nav.friendAwards",
+    "shellLaunch.awardsOnlyLead",
+    "shellLaunch.countdown",
+    "shellLaunch.countdownLive",
+    "shellLaunch.finaleGo",
+    "shellLaunch.loginStoryHeadline"
   ],
   "de_DE": [
     "apiError.account.alias_invalid",
@@ -1346,7 +1371,12 @@ export const pending: Record<string, readonly string[]> = {
     "hudChrome.realmBuilder.friendAwardPastTitle",
     "hudChrome.realmBuilder.friendAwardPlaceholderHint",
     "hudChrome.realmBuilder.friendAwardTitle",
-    "nav.friendAwards"
+    "nav.friendAwards",
+    "shellLaunch.awardsOnlyLead",
+    "shellLaunch.countdown",
+    "shellLaunch.countdownLive",
+    "shellLaunch.finaleGo",
+    "shellLaunch.loginStoryHeadline"
   ],
   "zh_CN": [
     "apiError.account.alias_invalid",
@@ -1541,7 +1571,12 @@ export const pending: Record<string, readonly string[]> = {
     "hudChrome.realmBuilder.friendAwardPastTitle",
     "hudChrome.realmBuilder.friendAwardPlaceholderHint",
     "hudChrome.realmBuilder.friendAwardTitle",
-    "nav.friendAwards"
+    "nav.friendAwards",
+    "shellLaunch.awardsOnlyLead",
+    "shellLaunch.countdown",
+    "shellLaunch.countdownLive",
+    "shellLaunch.finaleGo",
+    "shellLaunch.loginStoryHeadline"
   ],
   "zh_TW": [
     "apiError.account.alias_invalid",
@@ -1736,7 +1771,12 @@ export const pending: Record<string, readonly string[]> = {
     "hudChrome.realmBuilder.friendAwardPastTitle",
     "hudChrome.realmBuilder.friendAwardPlaceholderHint",
     "hudChrome.realmBuilder.friendAwardTitle",
-    "nav.friendAwards"
+    "nav.friendAwards",
+    "shellLaunch.awardsOnlyLead",
+    "shellLaunch.countdown",
+    "shellLaunch.countdownLive",
+    "shellLaunch.finaleGo",
+    "shellLaunch.loginStoryHeadline"
   ],
   "ko_KR": [
     "apiError.account.alias_invalid",
@@ -1931,7 +1971,12 @@ export const pending: Record<string, readonly string[]> = {
     "hudChrome.realmBuilder.friendAwardPastTitle",
     "hudChrome.realmBuilder.friendAwardPlaceholderHint",
     "hudChrome.realmBuilder.friendAwardTitle",
-    "nav.friendAwards"
+    "nav.friendAwards",
+    "shellLaunch.awardsOnlyLead",
+    "shellLaunch.countdown",
+    "shellLaunch.countdownLive",
+    "shellLaunch.finaleGo",
+    "shellLaunch.loginStoryHeadline"
   ],
   "ja_JP": [
     "apiError.account.alias_invalid",
@@ -2126,7 +2171,12 @@ export const pending: Record<string, readonly string[]> = {
     "hudChrome.realmBuilder.friendAwardPastTitle",
     "hudChrome.realmBuilder.friendAwardPlaceholderHint",
     "hudChrome.realmBuilder.friendAwardTitle",
-    "nav.friendAwards"
+    "nav.friendAwards",
+    "shellLaunch.awardsOnlyLead",
+    "shellLaunch.countdown",
+    "shellLaunch.countdownLive",
+    "shellLaunch.finaleGo",
+    "shellLaunch.loginStoryHeadline"
   ],
   "pt_BR": [
     "apiError.account.alias_invalid",
@@ -2349,7 +2399,12 @@ export const pending: Record<string, readonly string[]> = {
     "hudChrome.realmBuilder.friendAwardPastTitle",
     "hudChrome.realmBuilder.friendAwardPlaceholderHint",
     "hudChrome.realmBuilder.friendAwardTitle",
-    "nav.friendAwards"
+    "nav.friendAwards",
+    "shellLaunch.awardsOnlyLead",
+    "shellLaunch.countdown",
+    "shellLaunch.countdownLive",
+    "shellLaunch.finaleGo",
+    "shellLaunch.loginStoryHeadline"
   ],
   "ru_RU": [
     "apiError.account.alias_invalid",
@@ -2544,7 +2599,12 @@ export const pending: Record<string, readonly string[]> = {
     "hudChrome.realmBuilder.friendAwardPastTitle",
     "hudChrome.realmBuilder.friendAwardPlaceholderHint",
     "hudChrome.realmBuilder.friendAwardTitle",
-    "nav.friendAwards"
+    "nav.friendAwards",
+    "shellLaunch.awardsOnlyLead",
+    "shellLaunch.countdown",
+    "shellLaunch.countdownLive",
+    "shellLaunch.finaleGo",
+    "shellLaunch.loginStoryHeadline"
   ],
   "cs_CZ": [
     "apiError.account.alias_invalid",
@@ -2767,7 +2827,12 @@ export const pending: Record<string, readonly string[]> = {
     "hudChrome.realmBuilder.friendAwardPastTitle",
     "hudChrome.realmBuilder.friendAwardPlaceholderHint",
     "hudChrome.realmBuilder.friendAwardTitle",
-    "nav.friendAwards"
+    "nav.friendAwards",
+    "shellLaunch.awardsOnlyLead",
+    "shellLaunch.countdown",
+    "shellLaunch.countdownLive",
+    "shellLaunch.finaleGo",
+    "shellLaunch.loginStoryHeadline"
   ],
   "nl_NL": [
     "apiError.account.alias_invalid",
@@ -2990,7 +3055,12 @@ export const pending: Record<string, readonly string[]> = {
     "hudChrome.realmBuilder.friendAwardPastTitle",
     "hudChrome.realmBuilder.friendAwardPlaceholderHint",
     "hudChrome.realmBuilder.friendAwardTitle",
-    "nav.friendAwards"
+    "nav.friendAwards",
+    "shellLaunch.awardsOnlyLead",
+    "shellLaunch.countdown",
+    "shellLaunch.countdownLive",
+    "shellLaunch.finaleGo",
+    "shellLaunch.loginStoryHeadline"
   ],
   "pl_PL": [
     "apiError.account.alias_invalid",
@@ -3213,7 +3283,12 @@ export const pending: Record<string, readonly string[]> = {
     "hudChrome.realmBuilder.friendAwardPastTitle",
     "hudChrome.realmBuilder.friendAwardPlaceholderHint",
     "hudChrome.realmBuilder.friendAwardTitle",
-    "nav.friendAwards"
+    "nav.friendAwards",
+    "shellLaunch.awardsOnlyLead",
+    "shellLaunch.countdown",
+    "shellLaunch.countdownLive",
+    "shellLaunch.finaleGo",
+    "shellLaunch.loginStoryHeadline"
   ],
   "id_ID": [
     "apiError.account.alias_invalid",
@@ -3436,7 +3511,12 @@ export const pending: Record<string, readonly string[]> = {
     "hudChrome.realmBuilder.friendAwardPastTitle",
     "hudChrome.realmBuilder.friendAwardPlaceholderHint",
     "hudChrome.realmBuilder.friendAwardTitle",
-    "nav.friendAwards"
+    "nav.friendAwards",
+    "shellLaunch.awardsOnlyLead",
+    "shellLaunch.countdown",
+    "shellLaunch.countdownLive",
+    "shellLaunch.finaleGo",
+    "shellLaunch.loginStoryHeadline"
   ],
   "tr_TR": [
     "apiError.account.alias_invalid",
@@ -3659,7 +3739,12 @@ export const pending: Record<string, readonly string[]> = {
     "hudChrome.realmBuilder.friendAwardPastTitle",
     "hudChrome.realmBuilder.friendAwardPlaceholderHint",
     "hudChrome.realmBuilder.friendAwardTitle",
-    "nav.friendAwards"
+    "nav.friendAwards",
+    "shellLaunch.awardsOnlyLead",
+    "shellLaunch.countdown",
+    "shellLaunch.countdownLive",
+    "shellLaunch.finaleGo",
+    "shellLaunch.loginStoryHeadline"
   ],
   "sv_SE": [
     "apiError.account.alias_invalid",
@@ -3882,7 +3967,12 @@ export const pending: Record<string, readonly string[]> = {
     "hudChrome.realmBuilder.friendAwardPastTitle",
     "hudChrome.realmBuilder.friendAwardPlaceholderHint",
     "hudChrome.realmBuilder.friendAwardTitle",
-    "nav.friendAwards"
+    "nav.friendAwards",
+    "shellLaunch.awardsOnlyLead",
+    "shellLaunch.countdown",
+    "shellLaunch.countdownLive",
+    "shellLaunch.finaleGo",
+    "shellLaunch.loginStoryHeadline"
   ],
   "vi_VN": [
     "apiError.account.alias_invalid",
@@ -4105,7 +4195,12 @@ export const pending: Record<string, readonly string[]> = {
     "hudChrome.realmBuilder.friendAwardPastTitle",
     "hudChrome.realmBuilder.friendAwardPlaceholderHint",
     "hudChrome.realmBuilder.friendAwardTitle",
-    "nav.friendAwards"
+    "nav.friendAwards",
+    "shellLaunch.awardsOnlyLead",
+    "shellLaunch.countdown",
+    "shellLaunch.countdownLive",
+    "shellLaunch.finaleGo",
+    "shellLaunch.loginStoryHeadline"
   ],
   "da_DK": [
     "apiError.account.alias_invalid",
@@ -4328,6 +4423,11 @@ export const pending: Record<string, readonly string[]> = {
     "hudChrome.realmBuilder.friendAwardPastTitle",
     "hudChrome.realmBuilder.friendAwardPlaceholderHint",
     "hudChrome.realmBuilder.friendAwardTitle",
-    "nav.friendAwards"
+    "nav.friendAwards",
+    "shellLaunch.awardsOnlyLead",
+    "shellLaunch.countdown",
+    "shellLaunch.countdownLive",
+    "shellLaunch.finaleGo",
+    "shellLaunch.loginStoryHeadline"
   ]
 };

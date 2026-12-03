@@ -10,6 +10,7 @@
   "type": "module",
   "main": "electron/main.cjs",
   "description": "World of Claudecraft: a classic-style micro-MMO + headless RL training environment",
+  "desktopName": "world-of-joviancraft",
   "scripts": {
     "dev": "vite",
     "release:check": "node scripts/release_version.mjs check",
@@ -97,6 +98,8 @@
     "realms": "npm run build:server && node scripts/dev-realms.mjs",
     "admin:grant": "node scripts/grant_admin.mjs",
     "admin:revoke-award": "tsx scripts/revoke_custom_award.ts",
+    "admin:web-play-countdown": "tsx scripts/web_play_countdown.ts",
+    "admin:web-play-reset": "tsx scripts/web_play_countdown.ts --reset",
     "voices:gen": "node scripts/gen_npc_voices.mjs",
     "voices:lines": "node scripts/gen_npc_lines.mjs",
     "sfx:gen": "node scripts/gen_sfx.mjs",
@@ -177,8 +180,8 @@
     "steamworks.js": "^0.4.0"
   },
   "build": {
-    "appId": "com.worldofclaudecraft.desktop",
-    "productName": "World of ClaudeCraft",
+    "appId": "com.worldofjoviancraft.desktop",
+    "productName": "World of JovianCraft",
     "icon": "build/icon.png",
     "files": [
       "dist/**",
@@ -223,9 +226,9 @@
     },
     "protocols": [
       {
-        "name": "World of ClaudeCraft Login",
+        "name": "World of JovianCraft Login",
         "schemes": [
-          "worldofclaudecraft"
+          "worldofjoviancraft"
         ]
       }
     ],
@@ -277,6 +280,7 @@
     "linux": {
       "category": "Game",
       "icon": "build/icon.png",
+      "syncDesktopName": true,
       "target": [
         {
           "target": "AppImage",

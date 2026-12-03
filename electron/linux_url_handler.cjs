@@ -27,30 +27,27 @@ const nodePath = require('node:path');
 //  2. app.setAsDefaultProtocolClient is a hard no-op on Linux for BOTH channels. Electron's
 //     Linux path shells out to `xdg-settings set default-url-scheme-handler <scheme>
 //     <desktop-name>`, and it resolves that name from the CHROME_DESKTOP environment
-//     variable. We never set desktopName in package.json, so the name Electron uses is
-//     inferred rather than known: Electron's own setDesktopName docs spell out the failure
-//     mode, that an inferred name "may not match the packaged app's actual .desktop file".
-//     It does not match. electron-builder names the real file after executableName, so the
-//     deb ships "world-of-claudecraft.desktop" while the inferred name derives from app.name
-//     (productName, "World of ClaudeCraft"). Pointing CHROME_DESKTOP at the filename that
-//     actually exists is the whole fix for the deb, and it lets the AppImage reuse Electron's
-//     own registration on top of the one we run below.
+//     variable. package.json sets desktopName (app metadata, not build.*) to the deb
+//     basename and build.linux.syncDesktopName so Electron's app id matches StartupWMClass in the
+//     .desktop file. CHROME_DESKTOP still points at the filename that actually exists on
+//     disk (below), which is the whole fix for xdg-settings on the deb and lets the
+//     AppImage reuse Electron's registration on top of the one we run below.
 //
-//     Deliberately NOT app.setDesktopName(), the public API for the same value: that one also
-//     governs the Wayland app id and the X11 WM_CLASS, and electron-builder independently
-//     writes StartupWMClass from productName ("World of ClaudeCraft"). Changing the app id
-//     without also setting package.json desktopName + linux.syncDesktopName would desync the
-//     two and break the window-to-launcher association that works today. Fixing the URL
-//     scheme must not cost a correct taskbar icon; that is a separate, packaging-level change.
+//     Deliberately NOT app.setDesktopName() here: packaging owns the value via
+//     desktopName + syncDesktopName so we do not double-set at runtime.
 //
 // Everything here is best-effort: a player with no writable XDG data dir, no xdg-utils, or a
 // read-only home still gets a working game, just no deep link (they can sign in with a
 // username and password, which never leaves the app).
 
-// The basename electron-builder gives the .deb's entry (LinuxPackager.executableName, which is
-// package.json `name` lowercased), and the icon name dpkg installs into the icon theme. The
-// AppImage entry deliberately does NOT reuse it; APPIMAGE_ENTRY_NAME below says why.
-const DESKTOP_ENTRY_BASENAME = 'world-of-claudecraft';
+// The basename electron-builder gives the deb entry when desktopName + syncDesktopName are set,
+// and the icon name dpkg installs into the icon theme. The AppImage entry deliberately does
+// NOT reuse it; APPIMAGE_ENTRY_NAME below says why.
+const PKG = require('../package.json');
+const DESKTOP_ENTRY_BASENAME =
+  typeof PKG.desktopName === 'string' && PKG.desktopName.trim() !== ''
+    ? PKG.desktopName.trim()
+    : String(PKG.name).toLowerCase();
 // What dpkg installs. We never write this file, only look for it.
 const DEB_ENTRY_NAME = `${DESKTOP_ENTRY_BASENAME}.desktop`;
 // What WE write, for an AppImage run. Deliberately NOT the deb's basename. Those two paths are

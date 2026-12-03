@@ -22,10 +22,10 @@ import type { ArenaLeaderRow, CharacterRow, CharacterSearchRow } from '../../ser
 import {
   ARENA_LEADERBOARD_LIMIT,
   buildDeedsBoard,
-  buildPatchBoard,
   buildDevBoard,
   buildGuildBoard,
   buildLegacyLimitBoard,
+  buildPatchBoard,
   buildStandardBoard,
   configureLeaderboardRuntime,
   decodeArenaFormat,
@@ -150,6 +150,7 @@ function fakeRuntime(overrides: Partial<LeaderboardRuntime> = {}): LeaderboardRu
     releasesMaxLimit: 20,
     publicOrigin: () => 'https://worldofclaudecraft.com',
     toSheetRank: (rank) => (rank ? { scope: 'realm', rank: rank.rank, total: rank.total } : null),
+    webPlayLaunchStatusArm: async () => null,
     ...overrides,
   };
 }
@@ -594,6 +595,20 @@ describe('readPublicSheet (FakeCharactersDb, resolved by name)', () => {
 // ---------------------------------------------------------------------------
 
 describe('status handler (name-list trim deviation)', () => {
+  it('includes web_play when the runtime advertises it', async () => {
+    configureLeaderboardRuntime(
+      fakeRuntime({
+        webPlayLaunchStatusArm: async () => ({ locked: true, unlock_at_ms: 123 }),
+      }),
+    );
+    const ctx = fakeCtx({ method: 'GET', url: '/api/status' });
+    await handlerFor('/api/status')(ctx);
+    const { body } = captured(ctx.res);
+    expect(body).toMatchObject({
+      web_play: { locked: true, unlock_at_ms: 123 },
+    });
+  });
+
   it('returns counts and capability adverts with NO names list', async () => {
     const prevDev = process.env.ALLOW_DEV_COMMANDS;
     const prevPrivate = process.env.PRIVATE_REALM;

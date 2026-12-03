@@ -146,6 +146,7 @@ const config = desktopBuilderConfig({
   // makes desktopBuilderConfig throw before anything is built. Set-but-empty
   // means "unset" (derive from the origin), hence || rather than ??.
   updateChannel: process.env.WOC_UPDATE_CHANNEL || null,
+  desktopUpdateUrl: process.env.WOC_DESKTOP_UPDATE_URL || null,
   // The real Steamworks app id for a depot build (stamped into wocDesktop for
   // electron/steam.cjs). desktopBuilderConfig refuses a steam channel build
   // without a numeric id, so a depot can never silently ship on the Spacewar

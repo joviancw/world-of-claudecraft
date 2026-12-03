@@ -166,6 +166,10 @@ services:
       # Runtime: the ONLY gate on the deploy countdown endpoint (nothing
       # restricts /internal/* to loopback), so treat it as a real secret.
       RESTART_COUNTDOWN_SECRET: ${RESTART_COUNTDOWN_SECRET:-}
+      # Runtime: index.html play/download gate (GET /api/status web_play). Empty
+      # keeps the arm off; exactly 1 arms awards-only mode until
+      # POST /internal/web-play-countdown sets unlock_at_ms.
+      WEB_PLAY_GATE: ${WEB_PLAY_GATE:-}
       # Runtime: Discord OAuth + the secret-gated game <-> Discord bot channel.
       DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}

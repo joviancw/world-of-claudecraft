@@ -11,8 +11,8 @@
 
 export const guideStrings = {
   // Brand + shared chrome.
-  brand: 'World of ClaudeCraft',
-  brandShort: 'ClaudeCraft',
+  brand: 'World of Joviancraft',
+  brandShort: 'Joviancraft',
   tagline: 'A classic-style MMO you play free in your browser.',
   skipToContent: 'Skip to main content',
   loading: 'Loading...',
@@ -108,7 +108,7 @@ export const guideStrings = {
     github: 'Source on GitHub',
     discord: 'Join the Discord',
     communityWiki: 'Community Wiki',
-    rights: 'World of ClaudeCraft',
+    rights: 'World of Joviancraft',
     linksLabel: 'Play and community links',
     // Player-guide links (the English /mmorpgs, /games-like pages beside the game).
     guidesLabel: 'Player guides',
@@ -149,7 +149,7 @@ export const guideStrings = {
   // Home / overview landing.
   home: {
     eyebrow: 'Classic-style browser MMO',
-    title: 'World of ClaudeCraft',
+    title: 'World of Joviancraft',
     subtitle: 'Explore the world, take on quests, and tackle dungeons with friends.',
     ctaPlay: 'Play Now',
     ctaLearn: 'How to Play',

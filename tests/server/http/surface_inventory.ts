@@ -3298,6 +3298,16 @@ export const SURFACE_INVENTORY: readonly SurfaceRoute[] = [
     limiter: null,
     requireOwnedExpected: null,
   },
+  {
+    dispatcher: DISPATCH.internal,
+    method: 'POST',
+    path: '/internal/web-play-countdown',
+    handler: 'handleInternalApi arm: /internal/web-play-countdown',
+    contentType: PROBLEM_JSON,
+    authScope: AUTH_SCOPE.secretDeploy,
+    limiter: null,
+    requireOwnedExpected: null,
+  },
   // The ops dashboard's Exchange reads. Registry-only (no legacy ladder
   // twin): they postdate the frozen ladders, so there is nothing to reproduce.
   {

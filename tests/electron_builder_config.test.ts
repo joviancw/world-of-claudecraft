@@ -54,6 +54,31 @@ describe('desktopBuilderConfig', () => {
     }
   });
 
+  it('rewrites publish.url to the baked LAN origin for non-production website builds', () => {
+    const lan = desktopBuilderConfig({
+      base,
+      distribution: 'website',
+      apiOrigin: 'https://192.168.86.20:8787',
+    });
+    expect(lan.publish).toEqual({
+      ...base.publish,
+      channel: 'dev',
+      url: 'https://192.168.86.20:8787/desktop',
+    });
+    const prod = desktopBuilderConfig({ base, distribution: 'website', apiOrigin: prodOrigin });
+    expect(prod.publish?.url).toBe(base.publish.url);
+  });
+
+  it('honors WOC_DESKTOP_UPDATE_URL over the derived LAN feed base', () => {
+    const config = desktopBuilderConfig({
+      base,
+      distribution: 'website',
+      apiOrigin: 'https://192.168.86.20:8787',
+      desktopUpdateUrl: 'https://updates.lan.example/desktop/',
+    });
+    expect(config.publish?.url).toBe('https://updates.lan.example/desktop');
+  });
+
   it('refuses to emit production feed files for a non-production origin', () => {
     expect(() =>
       desktopBuilderConfig({

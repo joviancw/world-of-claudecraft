@@ -14,8 +14,11 @@
 //    publishes 'latest' (latest-mac.yml and friends, the feed shipped installs
 //    read), any other origin publishes 'dev' (dev-mac.yml and friends), so a
 //    dev or staging build can never emit the feed files a production install
-//    consumes. Requesting the production channel with a non-production origin
-//    throws: that mistake must die at build time, not on players' machines.
+//    consumes. Non-production origins also rewrite publish.url to
+//    `<apiOrigin>/desktop` so LAN packs poll the realm that baked them, not the
+//    production CDN in package.json. WOC_DESKTOP_UPDATE_URL overrides both.
+//    Requesting the production channel with a non-production origin throws: that
+//    mistake must die at build time, not on players' machines.
 //  - steam: publish is nulled (no app-update.yml is emitted, electron-updater
 //    has nothing to read even if it were reached), and every OS targets 'dir'
 //    because SteamPipe depots upload the loose installed layout (mac: the
@@ -102,6 +105,22 @@ function isNonEmptyEpicId(value) {
   return typeof value === 'string' && value.trim() !== '';
 }
 
+// Normalize a generic-provider feed base URL (no trailing slash).
+function normalizeDesktopUpdateUrl(value, { label }) {
+  if (typeof value !== 'string' || value.trim() === '') return null;
+  let parsed;
+  try {
+    parsed = new URL(value.trim());
+  } catch {
+    throw new Error(`${label} must be a parseable http(s) URL; got "${value}"`);
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error(`${label} must use http or https; got "${value}"`);
+  }
+  const path = parsed.pathname.replace(/\/$/, '');
+  return `${parsed.origin}${path === '' ? '' : path}`;
+}
+
 export function desktopBuilderConfig({
   base,
   distribution,
@@ -112,6 +131,7 @@ export function desktopBuilderConfig({
   azureSign = null,
   keyVaultSign = null,
   updateChannel = null,
+  desktopUpdateUrl = null,
   steamAppId = '',
   steamworksInstalled = null,
   epicProductId = '',
@@ -170,7 +190,22 @@ export function desktopBuilderConfig({
           `is not ${PRODUCTION_API_ORIGIN}`,
       );
     }
-    config.publish = { ...config.publish, channel };
+    const publish = { ...config.publish, channel };
+    const explicitUpdateUrl =
+      typeof desktopUpdateUrl === 'string' && desktopUpdateUrl.trim() !== ''
+        ? desktopUpdateUrl.trim()
+        : null;
+    if (explicitUpdateUrl) {
+      publish.url = normalizeDesktopUpdateUrl(explicitUpdateUrl, {
+        label: 'WOC_DESKTOP_UPDATE_URL',
+      });
+    } else if (apiOrigin !== '' && !isProductionApiOrigin(apiOrigin)) {
+      const origin = apiOriginKey(apiOrigin);
+      if (origin) {
+        publish.url = `${origin}/desktop`;
+      }
+    }
+    config.publish = publish;
   }
   // Windows signing routes, mutually exclusive with Trusted Signing first:
   // both resolvers require a complete env set, so at most one is normally

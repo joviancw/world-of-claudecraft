@@ -135,6 +135,23 @@ sudo docker run --rm --memory 2g --memory-swap 2g -v /opt/eastbrook:/src:ro -w /
 curl -fsS -X POST -H "x-woc-deploy-secret: <RESTART_COUNTDOWN_SECRET>" \
   http://127.0.0.1:8787/internal/restart-countdown
 
+# 4b. Optional: website play launch (WEB_PLAY_GATE=1 on the game server).
+#     POST /internal/web-play-countdown sets an absolute unlock time every browser
+#     polls from GET /api/status. While locked, the index.html shell hides Play and
+#     Download and steers visitors to Friend Awards. Requires RESTART_COUNTDOWN_SECRET
+#     (same header as step 4) and WEB_PLAY_GATE=1; with the gate off the endpoint
+#     answers 404. In-memory only: a process restart before unlock clears the timer.
+#    From the repo on the host (writes world_state via DATABASE_URL, like
+#    admin:revoke-award; no HTTP operator call needed):
+#    npm run admin:web-play-countdown
+#    Or: npm run admin:web-play-countdown -- --seconds 600
+#    Optional raw curl (same secret header as step 4):
+curl -fsS -X POST \
+  -H "x-woc-deploy-secret: <RESTART_COUNTDOWN_SECRET>" \
+  -H "Content-Type: application/json" \
+  -d '{"duration_seconds":600}' \
+  http://127.0.0.1:8787/internal/web-play-countdown
+
 # 5. Stop the game and let it drain. The container's stop grace period covers the
 #    whole shutdown chain (character saves included), and /livez deliberately stays
 #    200 while draining, so neither Docker's healthcheck nor the watchdog can read a

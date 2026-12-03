@@ -22,7 +22,7 @@ const PKG = JSON.parse(readFileSync(new URL('../package.json', import.meta.url),
 const APPIMAGE = '/home/deck/Applications/world-of-claudecraft.AppImage';
 const SCHEME = 'worldofclaudecraft';
 const APPS_DIR = '/home/deck/.local/share/applications';
-const ENTRY_PATH = `${APPS_DIR}/world-of-claudecraft-appimage.desktop`;
+const ENTRY_PATH = `${APPS_DIR}/${APPIMAGE_ENTRY_NAME}`;
 
 // Built without literals so no control character ever appears in this source file.
 const NL = String.fromCharCode(10);
@@ -108,7 +108,7 @@ describe('the .desktop entry filename (a cross-package literal)', () => {
     // silently reverts to pointing at a file that does not exist. Derived from package.json
     // here rather than restated, so a rename fails this test instead of shipping.
     expect(DEB_ENTRY_NAME).toBe(`${String(PKG.name).toLowerCase()}.desktop`);
-    expect(DEB_ENTRY_NAME).toBe('world-of-claudecraft.desktop');
+    expect(DEB_ENTRY_NAME).toBe(`${DESKTOP_ENTRY_BASENAME}.desktop`);
     expect(DEB_ENTRY_NAME).toBe(`${DESKTOP_ENTRY_BASENAME}.desktop`);
   });
 
@@ -119,24 +119,28 @@ describe('the .desktop entry filename (a cross-package literal)', () => {
     // refuses the entry, so a deb-installed game disappears from the menu and the scheme
     // resolves to nothing, unfixable by `apt reinstall` because the file is in $HOME.
     expect(APPIMAGE_ENTRY_NAME).not.toBe(DEB_ENTRY_NAME);
-    expect(APPIMAGE_ENTRY_NAME).toBe('world-of-claudecraft-appimage.desktop');
+    expect(APPIMAGE_ENTRY_NAME).toBe(`${DESKTOP_ENTRY_BASENAME}-appimage.desktop`);
   });
 
-  it('pins the electron-builder inputs that the derivation ASSUMES are unset', () => {
-    // executableName (either spelling) or desktopName + syncDesktopName would each rename the
-    // installed file WITHOUT changing package.json `name`, silently repointing CHROME_DESKTOP
-    // at nothing and re-breaking Discord login on the deb. The derivation above cannot see
-    // them, so pin their absence: setting one turns THIS red instead of shipping the bug.
+  it('pins electron-builder Linux naming for WM_CLASS and deb .desktop basename', () => {
+    // executableName (either spelling) would rename the installed file WITHOUT changing
+    // package.json `name`, silently repointing CHROME_DESKTOP at nothing and re-breaking
+    // Discord login on the deb. desktopName must stay the deb basename; syncDesktopName
+    // keeps Electron's app id aligned with StartupWMClass in the .desktop file.
     expect(PKG.build.executableName).toBeUndefined();
     expect(PKG.build.linux?.executableName).toBeUndefined();
-    expect(PKG.build.linux?.syncDesktopName).toBeFalsy();
-    expect(PKG.desktopName).toBeUndefined();
+    expect(PKG.desktopName).toBe(DESKTOP_ENTRY_BASENAME);
+    expect(PKG.build.linux?.syncDesktopName).toBe(true);
   });
 
   it('keeps the icon name tied to the same basename electron-builder installs', () => {
     // The deb installs its icon at /usr/share/icons/hicolor/<size>/apps/<executableName>.png,
     // so a rename that moved the entry filename but left Icon= behind ships a blank icon.
-    expect(DESKTOP_ENTRY_BASENAME).toBe(String(PKG.name).toLowerCase());
+    const expectedBasename =
+      typeof PKG.desktopName === 'string' && PKG.desktopName.trim() !== ''
+        ? PKG.desktopName.trim()
+        : String(PKG.name).toLowerCase();
+    expect(DESKTOP_ENTRY_BASENAME).toBe(expectedBasename);
   });
 
   it('uses the shipping product name for the entry Name', () => {
@@ -320,7 +324,7 @@ describe('buildDesktopEntry', () => {
         'Name=World of ClaudeCraft',
         `Exec=${APPIMAGE} %u`,
         `TryExec=${APPIMAGE}`,
-        'Icon=world-of-claudecraft',
+        `Icon=${DESKTOP_ENTRY_BASENAME}`,
         'StartupWMClass=World of ClaudeCraft',
         'Terminal=false',
         'Categories=Game;',
@@ -475,7 +479,7 @@ describe('installDesktopEntry', () => {
       { command: 'update-desktop-database', args: [APPS_DIR] },
       {
         command: 'xdg-mime',
-        args: ['default', 'world-of-claudecraft-appimage.desktop', `x-scheme-handler/${SCHEME}`],
+        args: ['default', APPIMAGE_ENTRY_NAME, `x-scheme-handler/${SCHEME}`],
       },
     ]);
   });
@@ -667,7 +671,7 @@ describe('configureLinuxDesktopName', () => {
     });
 
     expect(out.desktopName).toBe(APPIMAGE_ENTRY_NAME);
-    expect(env.CHROME_DESKTOP).toBe('world-of-claudecraft-appimage.desktop');
+    expect(env.CHROME_DESKTOP).toBe(APPIMAGE_ENTRY_NAME);
   });
 
   it('leaves CHROME_DESKTOP ALONE when no such entry exists anywhere', () => {
@@ -796,8 +800,8 @@ describe('registerLinuxUrlHandler', () => {
     const result = registerLinuxUrlHandler(h.deps);
 
     expect(result.status).toBe('installed');
-    expect(result.desktopName).toBe('world-of-claudecraft-appimage.desktop');
-    expect(h.deps.env.CHROME_DESKTOP).toBe('world-of-claudecraft-appimage.desktop');
+    expect(result.desktopName).toBe(APPIMAGE_ENTRY_NAME);
+    expect(h.deps.env.CHROME_DESKTOP).toBe(APPIMAGE_ENTRY_NAME);
     result.restore();
     expect(Object.hasOwn(h.deps.env, 'CHROME_DESKTOP')).toBe(false);
   });
@@ -815,8 +819,8 @@ describe('registerLinuxUrlHandler', () => {
 
     expect(result.status).toBe('not-appimage');
     // The DEB's name: on that channel we never write an entry, so ours would not exist.
-    expect(result.desktopName).toBe('world-of-claudecraft.desktop');
-    expect(env.CHROME_DESKTOP).toBe('world-of-claudecraft.desktop');
+    expect(result.desktopName).toBe(DEB_ENTRY_NAME);
+    expect(env.CHROME_DESKTOP).toBe(DEB_ENTRY_NAME);
   });
 
   it('does nothing at all off Linux, and still hands back a usable restore()', () => {

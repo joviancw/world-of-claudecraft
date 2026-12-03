@@ -524,6 +524,8 @@ import { maybeTrackDay7Retained, trackLevelMilestoneCapi } from './ua_capi';
 import { recordUnstuckEvent } from './unstuck_records';
 import { buildVarkhulPortalReplayBatch, varkhulPortalReplayFrame } from './varkhul_portal_replay';
 import { emitVaultSelfKeys } from './vault_wire';
+import { loadWebPlayLaunchUnlockAtMs, saveWebPlayLaunchUnlockAt } from './web_play_launch_db';
+import { startWebPlayCountdownAt } from './web_play_launch';
 import {
   canShowInWho,
   normalizeWhoFilter,
@@ -1499,6 +1501,8 @@ export class GameServer {
   private readonly enqueueRiftWrite = createSerialWriter(this.onSaveMs);
   private restartCountdownStartedAt: number | null = null;
   private readonly restartCountdownTimers: NodeJS.Timeout[] = [];
+  private readonly webPlayGateEnabled = process.env.WEB_PLAY_GATE === '1';
+  private webPlayUnlockAtMs: number | null = null;
   private readonly startedAt = Date.now();
   private peakOnline = 0;
   private tickMsAvg = 0;
@@ -5501,6 +5505,39 @@ export class GameServer {
     );
     if (!held) await this.kickSession(session, 'character taken over', 'character taken over');
     return 'taken-over';
+  }
+
+  webPlayGateActive(): boolean {
+    return this.webPlayGateEnabled;
+  }
+
+  getWebPlayUnlockAtMs(): number | null {
+    return this.webPlayUnlockAtMs;
+  }
+
+  /** For tests and leaderboard runtime injection. */
+  setWebPlayUnlockAtMsForTests(unlockAtMs: number | null): void {
+    this.webPlayUnlockAtMs = unlockAtMs;
+  }
+
+  async loadWebPlayLaunchFromDb(): Promise<void> {
+    if (!this.webPlayGateEnabled) return;
+    this.webPlayUnlockAtMs = await loadWebPlayLaunchUnlockAtMs(REALM);
+  }
+
+  async startWebPlayCountdown(durationSeconds: number): Promise<{
+    started: boolean;
+    active: boolean;
+    unlock_at_ms: number | null;
+  }> {
+    await this.loadWebPlayLaunchFromDb();
+    const nowMs = Date.now();
+    const result = startWebPlayCountdownAt(nowMs, durationSeconds, this.webPlayUnlockAtMs);
+    if (result.started && result.unlock_at_ms !== null) {
+      await saveWebPlayLaunchUnlockAt(REALM, result.unlock_at_ms);
+      this.webPlayUnlockAtMs = result.unlock_at_ms;
+    }
+    return result;
   }
 
   startRestartCountdown(): RestartCountdownStatus {

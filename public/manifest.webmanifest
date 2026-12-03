@@ -1,7 +1,7 @@
 {
-  "name": "World of ClaudeCraft",
-  "short_name": "ClaudeCraft",
-  "description": "World of ClaudeCraft mobile realm",
+  "name": "World of Joviancraft",
+  "short_name": "Joviancraft",
+  "description": "World of Joviancraft mobile realm",
   "start_url": "/",
   "scope": "/",
   "display": "fullscreen",

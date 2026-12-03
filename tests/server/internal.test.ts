@@ -157,6 +157,7 @@ const DISCORD_HEADERS = { 'x-woc-discord-secret': DISCORD_SECRET };
 // migration never gets one).
 const EXPECTED_ROUTES: ReadonlyArray<readonly [Method, string]> = [
   ['POST', '/internal/restart-countdown'],
+  ['POST', '/internal/web-play-countdown'],
   ['GET', '/internal/discord/flex'],
   ['GET', '/internal/discord/roles'],
   ['POST', '/internal/discord/presence'],

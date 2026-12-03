@@ -17,7 +17,6 @@ import { captureFirstTouch, registerAttributionPayload } from './attribution';
 import { installClientUpdate, searchClientUpdates } from './client_update_search';
 import { markEntryTightMode } from './device_memory_hint';
 import { COMMUNITY_DISCORD_INVITE_URL } from './discord_community_url';
-import { startDiscordLogin } from './discord_login_start';
 import {
   syncAppViewport as syncAppViewportShared,
   syncSettledAppViewport,
@@ -249,8 +248,8 @@ import {
   spawnCinematicPose,
 } from './game/spawn_cinematic';
 import { markSpawnIntroSeen, readSpawnIntroSeen } from './game/spawn_intro_seen';
-import { resumePlayPanelSelector } from './game/start_panel_resume';
 import { createStartPanelNavigation } from './game/start_panel_navigation';
+import { resumePlayPanelSelector } from './game/start_panel_resume';
 import { safeStartupGraphicsPreset } from './game/startup_graphics_safety';
 import {
   bootOfflinePlay,
@@ -653,6 +652,26 @@ import {
   needsWalletReauth,
   walletChangeErrorText,
 } from './ui/wallet_reauth_prompt';
+import {
+  applyWebPlayLaunchChrome,
+  armWebPlayFinaleGoFlash,
+  createWebPlayLaunchPoller,
+  getWebPlayLaunchPhase,
+  syncWebPlayLaunchFromStatus,
+  WEB_PLAY_BLOCKED_PLAY_PANEL_IDS,
+  type WebPlayLaunchPhase,
+  type WebPlayLaunchPollerStop,
+  webPlayLaunchIsLocked,
+} from './ui/web_play_launch_gate';
+
+function isWebsiteRedesignEntry(): boolean {
+  return 'websiteRedesign' in document.body.dataset;
+}
+
+function webPlayLaunchPlayBlockedNow(): boolean {
+  return webPlayLaunchIsLocked(getWebPlayLaunchPhase());
+}
+
 import { type IWorld, ONLINE_WORLD_INCOMPATIBLE_MESSAGE } from './world_api';
 
 const CLICK_MOVE_WAYPOINT_STOP = 0.8; // yards; intermediate A* corners should roll through, not stutter-stop
@@ -5696,6 +5715,12 @@ const hoverTimeouts: Record<string, number | null> = {
 const switchMainView = createWebsiteViewNavigation(updatePreviewContainer);
 
 function show(el: string): void {
+  const panelId = el.startsWith('#') ? el.slice(1) : el;
+  if (WEB_PLAY_BLOCKED_PLAY_PANEL_IDS.has(panelId) && webPlayLaunchPlayBlockedNow()) {
+    loginError(t('shellLaunch.awardsOnlyLead'));
+    el = '#login-panel';
+  }
+
   // Ensure the main view is switched to hero-view so play sub-panels are visible
   switchMainView('#hero-view');
 
@@ -5776,6 +5801,11 @@ const LAST_REALM_KEY = 'woc_last_realm';
 // the chosen realm). We remember the last realm and jump straight to its
 // characters, with a "Change Realm" button back to this list.
 async function enterRealmFlow(): Promise<void> {
+  if (webPlayLaunchPlayBlockedNow()) {
+    loginError(t('shellLaunch.awardsOnlyLead'));
+    show('#login-panel');
+    return;
+  }
   const dir = await api.realms();
   $('#realm-list-user').textContent = api.username ? `${api.username}` : '';
   const remembered = localStorage.getItem(LAST_REALM_KEY);
@@ -6774,6 +6804,11 @@ function syncCharselectEnterButton(): void {
 }
 
 async function enterWorld(c: CharacterSummary, button?: HTMLButtonElement): Promise<void> {
+  if (webPlayLaunchPlayBlockedNow()) {
+    loginError(t('shellLaunch.awardsOnlyLead'));
+    show('#login-panel');
+    return;
+  }
   if (charselectPrimaryAction(c).kind === 'disabled') return;
   stopShaderWarmup();
   try {
@@ -7279,8 +7314,8 @@ function updateSeoMetadata(lang: SupportedLanguage): void {
           {
             '@type': 'WebSite',
             '@id': 'https://worldofclaudecraft.com/#website',
-            name: 'World of ClaudeCraft',
-            alternateName: 'World of Claudecraft',
+            name: 'World of Joviancraft',
+            alternateName: 'World of Joviancraft',
             url: canonicalHref,
             inLanguage: languageTag(lang),
             description: t('seo.description'),
@@ -7291,7 +7326,7 @@ function updateSeoMetadata(lang: SupportedLanguage): void {
           {
             '@type': 'Organization',
             '@id': 'https://worldofclaudecraft.com/#organization',
-            name: 'World of ClaudeCraft',
+            name: 'World of Joviancraft',
             url: 'https://worldofclaudecraft.com/',
             logo: 'https://worldofclaudecraft.com/woc_logo_square.webp',
             sameAs,
@@ -7299,8 +7334,8 @@ function updateSeoMetadata(lang: SupportedLanguage): void {
           {
             '@type': 'VideoGame',
             '@id': 'https://worldofclaudecraft.com/#game',
-            name: 'World of ClaudeCraft',
-            alternateName: 'World of Claudecraft',
+            name: 'World of Joviancraft',
+            alternateName: 'World of Joviancraft',
             genre: t('seo.genre'),
             playMode: t('seo.playMode'),
             applicationCategory: t('seo.applicationCategory'),
@@ -8948,6 +8983,69 @@ function wireStartScreens(): Promise<void> {
   });
   void syncMembershipGearClaimsFromStatus(() => api.realmStatusAdvert());
   void syncPrivateRealmWeekendFromStatus(() => api.realmStatusAdvert());
+  let webPlayLaunchPhase: WebPlayLaunchPhase = 'off';
+  let stopWebPlayLaunchPoller: WebPlayLaunchPollerStop | null = null;
+  const webPlayLaunchBlocked = (): boolean => webPlayLaunchIsLocked(webPlayLaunchPhase);
+  let webPlayLaunchHubOpened = false;
+  const steerFriendAwardsWhenGated = (): void => {
+    if (!webPlayLaunchBlocked()) return;
+    const panel = document.body.dataset.startPanel;
+    if (panel && WEB_PLAY_BLOCKED_PLAY_PANEL_IDS.has(panel)) {
+      loginError(t('shellLaunch.awardsOnlyLead'));
+      show('#login-panel');
+    }
+    const authPanel =
+      panel === 'login-panel' || panel === 'forgot-panel' || panel === 'reset-panel';
+    if (!authPanel) switchMainView('#friend-awards-view');
+    if (webPlayLaunchHubOpened) return;
+    webPlayLaunchHubOpened = true;
+    void openFriendAwardsHub(api, api.token ? 'authored' : 'browse');
+  };
+  const applyWebPlayLaunchView = (
+    view: { phase: WebPlayLaunchPhase; unlock_at_ms: number | null },
+    nowMs = Date.now(),
+  ): void => {
+    webPlayLaunchPhase = view.phase;
+    applyWebPlayLaunchChrome({ phase: view.phase, unlockAtMs: view.unlock_at_ms, nowMs });
+  };
+  const onWebPlayLaunchView = (view: {
+    phase: WebPlayLaunchPhase;
+    unlock_at_ms: number | null;
+  }) => {
+    const wasLocked = webPlayLaunchBlocked();
+    applyWebPlayLaunchView(view);
+    if (webPlayLaunchBlocked()) {
+      const activePanel = document.body.dataset.startPanel;
+      if (activePanel && WEB_PLAY_BLOCKED_PLAY_PANEL_IDS.has(activePanel)) {
+        loginError(t('shellLaunch.awardsOnlyLead'));
+        show('#login-panel');
+      }
+      if (!wasLocked) steerFriendAwardsWhenGated();
+      return;
+    }
+    webPlayLaunchHubOpened = false;
+    if (wasLocked) {
+      armWebPlayFinaleGoFlash();
+      applyWebPlayLaunchView(view);
+      void syncCommerceChromeFromPrivateRealmAdvert(() => api.privateRealmAdvert()).then((on) => {
+        syncFriendAwardsNavVisible(on);
+      });
+      if (isWebsiteRedesignEntry()) {
+        loginError('');
+        switchMainView('#hero-view');
+        show('#mode-select');
+      }
+    }
+  };
+  stopWebPlayLaunchPoller = createWebPlayLaunchPoller(
+    () => api.realmStatusAdvert(),
+    onWebPlayLaunchView,
+    undefined,
+    onWebPlayLaunchView,
+  );
+  void syncWebPlayLaunchFromStatus(() => api.realmStatusAdvert()).then((view) => {
+    onWebPlayLaunchView(view);
+  });
   wireHomepageMusicToggle();
   void wireWallet();
   wireGithubLink();
@@ -8965,7 +9063,18 @@ function wireStartScreens(): Promise<void> {
   // unchanged (enabled) under `npm run dev`.
   const offlineAvailable = isOfflineModeAvailable(import.meta.env.DEV);
 
+  const enterFriendAwardsAfterAuth = (): void => {
+    loginError('');
+    switchMainView('#friend-awards-view');
+    webPlayLaunchHubOpened = true;
+    void openFriendAwardsHub(api, 'authored');
+  };
+
   const goToLoggedInPlay = () => {
+    if (webPlayLaunchBlocked()) {
+      enterFriendAwardsAfterAuth();
+      return;
+    }
     void enterRealmFlow().catch((err) => {
       // Entering play failed before character select: drop any boot resume
       // intent (it must not fire on a later unrelated roster refresh), and on
@@ -8983,6 +9092,10 @@ function wireStartScreens(): Promise<void> {
   };
 
   const enterOnlinePlayFlow = () => {
+    if (webPlayLaunchBlocked()) {
+      steerFriendAwardsWhenGated();
+      return;
+    }
     switchMainView('#hero-view');
     if (api.token) {
       const resume = resumePlayPanelSelector({
@@ -8998,7 +9111,7 @@ function wireStartScreens(): Promise<void> {
       goToLoggedInPlay();
       return;
     }
-    show('#mode-select');
+    show(isWebsiteRedesignEntry() ? '#login-panel' : '#mode-select');
   };
 
   const completeOnlineAuth = async () => {
@@ -9013,10 +9126,18 @@ function wireStartScreens(): Promise<void> {
     // Mandatory recovery-email capture: block realm entry until a pre-email account
     // sets one (a fresh signup already has it, so this is a no-op there).
     await maybePromptRecoveryEmail();
+    if (webPlayLaunchBlocked()) {
+      enterFriendAwardsAfterAuth();
+      return;
+    }
     await enterRealmFlow();
   };
 
   const handleOnlineSelect = () => {
+    if (webPlayLaunchBlocked()) {
+      steerFriendAwardsWhenGated();
+      return;
+    }
     if (api.token) {
       goToLoggedInPlay();
       return;
@@ -9235,6 +9356,10 @@ function wireStartScreens(): Promise<void> {
     });
 
     btnPlay.addEventListener('click', () => {
+      if (webPlayLaunchBlocked()) {
+        steerFriendAwardsWhenGated();
+        return;
+      }
       if (serverMode === 'offline') handleOfflineSelect();
       else handleOnlineSelect();
     });
@@ -9549,6 +9674,10 @@ function wireStartScreens(): Promise<void> {
       if (errEl) errEl.style.display = 'none';
     });
     loginError('');
+    if (isWebsiteRedesignEntry()) {
+      show('#login-panel');
+      return;
+    }
     show('#mode-select');
   });
 
@@ -10024,7 +10153,13 @@ function wireStartScreens(): Promise<void> {
     switchMainView('#news-view');
     void loadNews();
   });
-  setupNavBtn(navBtnDownload, '#download-view');
+  setupNavBtn(navBtnDownload, '#download-view', () => {
+    if (webPlayLaunchBlocked()) {
+      steerFriendAwardsWhenGated();
+      return;
+    }
+    switchMainView('#download-view');
+  });
   initDesktopDownload();
   initBrowserSupportNotice();
   setupNavBtn(navBtnLogin, '#hero-view', () => {
@@ -10065,36 +10200,7 @@ function wireStartScreens(): Promise<void> {
         .finally(() => appleLoginBtn.removeAttribute('disabled'));
     });
   }
-  const discordLoginBtn = $('#btn-login-discord');
-  const discordOrDivider = document.getElementById('auth-or-divider');
-  if (discordLoginBtn && DISCORD_BUILD_ENABLED) {
-    discordLoginBtn.hidden = false;
-    if (discordOrDivider) discordOrDivider.hidden = false;
-    discordLoginBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      // In the desktop shell, Discord OAuth cannot run in-app: the redirect to Discord is
-      // off-origin and the navigation guard blocks it. Route it to the external browser via
-      // the preload bridge; the /desktop-login page finishes OAuth and deep-links a one-time
-      // code back in (onLoginCode -> completeDesktopAppLogin). The web build redirects in place.
-      // openBrowserLogin() can reject, and a desktop shell with no bridge would otherwise fall
-      // into an in-app redirect the nav guard drops, so both paths surface a localized error
-      // instead of a silent dead button (issue #1988).
-      startDiscordLogin({
-        desktopApp: DESKTOP_APP,
-        bridge: DESKTOP_APP ? desktopBridge() : null,
-        startWebOAuth: () => startDiscordOAuth('login', discordFlowDeps),
-        openBrowserFailed: (error) => {
-          console.error('[discord] could not open browser login', error);
-          showLoginDiscordError();
-        },
-        bridgeUnavailable: () => {
-          console.error('[discord] desktop login bridge unavailable');
-          showLoginDiscordError();
-        },
-      });
-    });
-  }
-  if (discordOrDivider && NATIVE_APP && isNativeIos()) discordOrDivider.hidden = false;
+  // Discord login on the auth form is disabled for this private realm deployment.
   wireDiscordCtaBanner();
   wireDiscordKeepModal();
   wireRecoveryEmailModal();
@@ -10385,6 +10491,10 @@ function wireStartScreens(): Promise<void> {
       if (discordOnboarding) return;
       if (isDesktopLoginPage()) return;
       if (!api.token) return; // revalidation cleared a stale session
+      if (webPlayLaunchBlocked()) {
+        enterFriendAwardsAfterAuth();
+        return;
+      }
       const marker = readPlayMarker();
       const resume = freshMarker(marker, Date.now());
       if (resume === null) {
@@ -10392,6 +10502,9 @@ function wireStartScreens(): Promise<void> {
         // budget is spent) is dead weight: clear it so the restamp handlers
         // below cannot keep it around indefinitely.
         if (marker) clearPlayMarker();
+        if (isWebsiteRedesignEntry()) {
+          enterFriendAwardsAfterAuth();
+        }
         return;
       }
       // World auto-entry is the recovery for the involuntary mobile WebView
@@ -10432,12 +10545,18 @@ function wireStartScreens(): Promise<void> {
     // handoff page must mint its code, never race into online play, so this arm
     // is gated the same way the resume guard above is.
     if (shouldEnterDiscordOnboarding(discordOnboarding, isDesktopLoginPage())) {
-      void maybePromptRecoveryEmail().then(() => enterOnlinePlayFlow());
+      void maybePromptRecoveryEmail().then(() => {
+        if (webPlayLaunchBlocked()) {
+          enterFriendAwardsAfterAuth();
+          return;
+        }
+        enterOnlinePlayFlow();
+      });
     }
     if (isDesktopLoginPage()) void completeDesktopBrowserLogin();
   } else {
     enterLoggedOutChrome();
-    if (isDesktopLoginPage()) show('#login-panel');
+    if (isDesktopLoginPage() || isWebsiteRedesignEntry()) show('#login-panel');
   }
 
   // Keep the active-play resume marker fresh right up to the moment the app is
@@ -10480,7 +10599,7 @@ function wireStartScreens(): Promise<void> {
   const headerLogoBtn = $('#header-logo-btn');
   setupNavBtn(headerLogoBtn, '#hero-view', () => {
     switchMainView('#hero-view');
-    show('#mode-select');
+    show(isWebsiteRedesignEntry() ? '#login-panel' : '#mode-select');
   });
 
   // Language selection dropdown setup
